@@ -112,10 +112,15 @@ export function activate(context: vscode.ExtensionContext): void {
   // Load configuration if workspace is open
   if (vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length > 0) {
     const rootPath = vscode.workspace.workspaceFolders[0].uri.fsPath;
-    metadataService.loadConfiguration(rootPath).catch(error => {
-      console.error('Failed to load configuration:', error);
-      vscode.window.showErrorMessage(`Failed to load 1C configuration: ${error.message}`);
-    });
+    metadataService.loadConfiguration(rootPath)
+      .then(() => {
+        // Refresh tree view after loading configuration
+        treeProvider.refresh();
+      })
+      .catch(error => {
+        console.error('Failed to load configuration:', error);
+        vscode.window.showErrorMessage(`Failed to load 1C configuration: ${error.message}`);
+      });
   }
 
   // TODO: Register Custom Editor providers

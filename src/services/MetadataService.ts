@@ -59,25 +59,23 @@ export class MetadataService {
       'root',
       this.configuration.name,
       MetadataType.Configuration,
-      TreeItemCollapsibleState.Expanded
+      TreeItemCollapsibleState.Expanded,
+      { id: 'package' }
     );
 
-    // Build tree structure
-    const tree: MetadataNode[] = [];
-
-    // Add root node
-    tree.push(rootNode);
+    // Build tree structure - all nodes should be children of root
+    rootNode.children = [];
 
     // Add "Общие" (Common) group
     const commonNode = this.createCommonGroupNode();
     if (commonNode.children && commonNode.children.length > 0) {
-      tree.push(commonNode);
+      rootNode.children.push(commonNode);
     }
 
     // Add other metadata type groups
-    tree.push(...this.createMetadataTypeNodes());
+    rootNode.children.push(...this.createMetadataTypeNodes());
 
-    return tree;
+    return [rootNode];
   }
 
   /**
