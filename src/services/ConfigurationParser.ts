@@ -288,10 +288,16 @@ export class ConfigurationParser {
       { dir: 'Enums', type: MetadataType.Enum, collection: 'enums' },
       { dir: 'Reports', type: MetadataType.Report, collection: 'reports' },
       { dir: 'DataProcessors', type: MetadataType.DataProcessor, collection: 'dataProcessors' },
+      { dir: 'ChartsOfCharacteristicTypes', type: MetadataType.ChartOfCharacteristicTypes, collection: 'chartsOfCharacteristicTypes' },
+      { dir: 'ChartsOfAccounts', type: MetadataType.ChartOfAccounts, collection: 'chartsOfAccounts' },
+      { dir: 'ChartsOfCalculationTypes', type: MetadataType.ChartOfCalculationTypes, collection: 'chartsOfCalculationTypes' },
       { dir: 'InformationRegisters', type: MetadataType.InformationRegister, collection: 'informationRegisters' },
       { dir: 'AccumulationRegisters', type: MetadataType.AccumulationRegister, collection: 'accumulationRegisters' },
+      { dir: 'AccountingRegisters', type: MetadataType.AccountingRegister, collection: 'accountingRegisters' },
+      { dir: 'CalculationRegisters', type: MetadataType.CalculationRegister, collection: 'calculationRegisters' },
       { dir: 'BusinessProcesses', type: MetadataType.BusinessProcess, collection: 'businessProcesses' },
       { dir: 'Tasks', type: MetadataType.Task, collection: 'tasks' },
+      { dir: 'ExternalDataSources', type: MetadataType.ExternalDataSource, collection: 'externalDataSources' },
     ];
 
     for (const mapping of metadataTypeMappings) {
@@ -355,10 +361,16 @@ export class ConfigurationParser {
       if (part === 'Enums') {return MetadataType.Enum;}
       if (part === 'Reports') {return MetadataType.Report;}
       if (part === 'DataProcessors') {return MetadataType.DataProcessor;}
+      if (part === 'ChartsOfCharacteristicTypes') {return MetadataType.ChartOfCharacteristicTypes;}
+      if (part === 'ChartsOfAccounts') {return MetadataType.ChartOfAccounts;}
+      if (part === 'ChartsOfCalculationTypes') {return MetadataType.ChartOfCalculationTypes;}
       if (part === 'InformationRegisters') {return MetadataType.InformationRegister;}
       if (part === 'AccumulationRegisters') {return MetadataType.AccumulationRegister;}
+      if (part === 'AccountingRegisters') {return MetadataType.AccountingRegister;}
+      if (part === 'CalculationRegisters') {return MetadataType.CalculationRegister;}
       if (part === 'BusinessProcesses') {return MetadataType.BusinessProcess;}
       if (part === 'Tasks') {return MetadataType.Task;}
+      if (part === 'ExternalDataSources') {return MetadataType.ExternalDataSource;}
     }
 
     // Default fallback

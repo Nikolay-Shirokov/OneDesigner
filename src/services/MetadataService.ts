@@ -279,6 +279,36 @@ export class MetadataService {
       ));
     }
 
+    // Charts of Characteristic Types
+    if (this.configuration.metadata.chartsOfCharacteristicTypes.length > 0) {
+      nodes.push(this.createTypeGroupNode(
+        'chartsOfCharacteristicTypes',
+        'Планы видов характеристик',
+        this.configuration.metadata.chartsOfCharacteristicTypes,
+        MetadataType.ChartOfCharacteristicTypes
+      ));
+    }
+
+    // Charts of Accounts
+    if (this.configuration.metadata.chartsOfAccounts.length > 0) {
+      nodes.push(this.createTypeGroupNode(
+        'chartsOfAccounts',
+        'Планы счетов',
+        this.configuration.metadata.chartsOfAccounts,
+        MetadataType.ChartOfAccounts
+      ));
+    }
+
+    // Charts of Calculation Types
+    if (this.configuration.metadata.chartsOfCalculationTypes.length > 0) {
+      nodes.push(this.createTypeGroupNode(
+        'chartsOfCalculationTypes',
+        'Планы видов расчета',
+        this.configuration.metadata.chartsOfCalculationTypes,
+        MetadataType.ChartOfCalculationTypes
+      ));
+    }
+
     // Information Registers
     if (this.configuration.metadata.informationRegisters.length > 0) {
       nodes.push(this.createTypeGroupNode(
@@ -299,6 +329,26 @@ export class MetadataService {
       ));
     }
 
+    // Accounting Registers
+    if (this.configuration.metadata.accountingRegisters.length > 0) {
+      nodes.push(this.createTypeGroupNode(
+        'accountingRegisters',
+        'Регистры бухгалтерии',
+        this.configuration.metadata.accountingRegisters,
+        MetadataType.AccountingRegister
+      ));
+    }
+
+    // Calculation Registers
+    if (this.configuration.metadata.calculationRegisters.length > 0) {
+      nodes.push(this.createTypeGroupNode(
+        'calculationRegisters',
+        'Регистры расчета',
+        this.configuration.metadata.calculationRegisters,
+        MetadataType.CalculationRegister
+      ));
+    }
+
     // Business Processes
     if (this.configuration.metadata.businessProcesses.length > 0) {
       nodes.push(this.createTypeGroupNode(
@@ -316,6 +366,16 @@ export class MetadataService {
         'Задачи',
         this.configuration.metadata.tasks,
         MetadataType.Task
+      ));
+    }
+
+    // External Data Sources
+    if (this.configuration.metadata.externalDataSources.length > 0) {
+      nodes.push(this.createTypeGroupNode(
+        'externalDataSources',
+        'Внешние источники данных',
+        this.configuration.metadata.externalDataSources,
+        MetadataType.ExternalDataSource
       ));
     }
 
