@@ -69,6 +69,12 @@ export function metadataNodeToTreeItem(node: MetadataNode): vscode.TreeItem {
   if (node.resourceUri) {
     treeItem.resourceUri = vscode.Uri.file(node.resourceUri.fsPath);
   }
+  
+  // Set context value for context menu
+  if (node.contextValue) {
+    treeItem.contextValue = node.contextValue;
+  }
+  
   return treeItem;
 }
 

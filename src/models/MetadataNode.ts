@@ -37,6 +37,9 @@ export interface MetadataNode {
   
   /** Resource URI */
   resourceUri?: Uri;
+  
+  /** Context value for context menu */
+  contextValue?: string;
 }
 
 /**

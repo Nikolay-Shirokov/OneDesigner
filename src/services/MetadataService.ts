@@ -354,6 +354,16 @@ export class MetadataService {
         { id: this.getIconIdForType(obj.type) }
       );
 
+      // Set context value based on module count
+      const moduleCount = obj.modules ? obj.modules.length : 0;
+      if (moduleCount === 1) {
+        node.contextValue = 'metadataObject';
+      } else if (moduleCount > 1) {
+        node.contextValue = 'metadataObjectMultiModule';
+      } else {
+        node.contextValue = 'metadataObjectNoModule';
+      }
+
       // Add child nodes for forms and modules if they exist
       if (hasChildren) {
         node.children = [];

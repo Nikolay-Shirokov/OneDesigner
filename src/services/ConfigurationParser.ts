@@ -425,7 +425,7 @@ export class ConfigurationParser {
 
     // Look for modules
     const moduleExtensions = ['.bsl', '.txt'];
-    const moduleTypes = ['ObjectModule', 'ManagerModule', 'RecordSetModule'];
+    const moduleTypes = ['ObjectModule', 'ManagerModule', 'RecordSetModule', 'FormModule', 'CommandModule'];
 
     for (const moduleType of moduleTypes) {
       for (const ext of moduleExtensions) {

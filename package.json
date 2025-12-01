@@ -35,6 +35,26 @@
         "command": "1c-vscode-extension.refreshMetadata",
         "title": "Refresh Metadata Tree",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "1c-vscode-extension.openModule",
+        "title": "Открыть модуль"
+      },
+      {
+        "command": "1c-vscode-extension.openObjectModule",
+        "title": "Модуль объекта"
+      },
+      {
+        "command": "1c-vscode-extension.openManagerModule",
+        "title": "Модуль менеджера"
+      },
+      {
+        "command": "1c-vscode-extension.openFormModule",
+        "title": "Модуль формы"
+      },
+      {
+        "command": "1c-vscode-extension.showProperties",
+        "title": "Свойства"
       }
     ],
     "views": {
@@ -53,6 +73,33 @@
           "command": "1c-vscode-extension.refreshMetadata",
           "when": "view == 1cMetadataExplorer",
           "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "1c-vscode-extension.openModule",
+          "when": "view == 1cMetadataExplorer && viewItem == metadataObject",
+          "group": "navigation@1"
+        },
+        {
+          "command": "1c-vscode-extension.openObjectModule",
+          "when": "view == 1cMetadataExplorer && viewItem == metadataObjectMultiModule",
+          "group": "modules@1"
+        },
+        {
+          "command": "1c-vscode-extension.openManagerModule",
+          "when": "view == 1cMetadataExplorer && viewItem == metadataObjectMultiModule",
+          "group": "modules@2"
+        },
+        {
+          "command": "1c-vscode-extension.openFormModule",
+          "when": "view == 1cMetadataExplorer && viewItem == metadataObjectMultiModule",
+          "group": "modules@3"
+        },
+        {
+          "command": "1c-vscode-extension.showProperties",
+          "when": "view == 1cMetadataExplorer && viewItem =~ /metadataObject/",
+          "group": "navigation@2"
         }
       ]
     }
