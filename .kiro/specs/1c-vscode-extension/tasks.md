@@ -72,14 +72,14 @@
   - Реализовать обработчики событий для обновления метаданных
   - _Requirements: 1.4_
 
-- [ ] 6. Реализовать Validation Service
+- [x] 6. Реализовать Validation Service
 
   - Создать ValidationService класс с методами validateProperty, validateMetadataObject, validateForm
   - Реализовать валидаторы для различных типов свойств
   - Реализовать правила валидации согласно спецификации 1С
   - _Requirements: 3.5, 11.4_
 
-- [ ] 6.1 Написать property тест для валидации
+- [x] 6.1 Написать property тест для валидации
 
   - **Property 7: Валидация изменений свойств**
   - **Validates: Requirements 3.5**
