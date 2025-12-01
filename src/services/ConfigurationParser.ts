@@ -306,7 +306,7 @@ export class ConfigurationParser {
             const stat = fs.statSync(itemPath);
             
             if (stat.isDirectory()) {
-              // Look for metadata XML file
+              // Look for metadata XML file in subdirectory
               const xmlFile = path.join(itemPath, `${item}.xml`);
               
               if (fs.existsSync(xmlFile)) {
@@ -317,6 +317,15 @@ export class ConfigurationParser {
                   // Log error but continue processing other files
                   console.error(`Error parsing ${xmlFile}:`, error);
                 }
+              }
+            } else if (stat.isFile() && item.endsWith('.xml')) {
+              // Handle XML files directly in the type directory
+              try {
+                const metadataObject = await this.parseMetadataObject(itemPath);
+                configuration.metadata[mapping.collection].push(metadataObject);
+              } catch (error) {
+                // Log error but continue processing other files
+                console.error(`Error parsing ${itemPath}:`, error);
               }
             }
           }
