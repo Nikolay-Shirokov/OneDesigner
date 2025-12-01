@@ -47,7 +47,7 @@
   - **Property 22: Round trip для модулей**
   - **Validates: Requirements 8.5**
 
-- [ ] 4. Реализовать Metadata Service
+- [x] 4. Реализовать Metadata Service
 
   - Создать MetadataService класс с методами loadConfiguration, getMetadataTree, getMetadataObject, updateMetadataObject
   - Реализовать кэширование загруженных метаданных
@@ -55,12 +55,12 @@
   - Интегрировать с ConfigurationParser для загрузки данных
   - _Requirements: 1.2, 1.3, 8.3_
 
-- [ ] 4.1 Написать property тест для структуры дерева
+- [x] 4.1 Написать property тест для структуры дерева
 
   - **Property 1: Иерархическая структура дерева метаданных**
   - **Validates: Requirements 1.2**
 
-- [ ] 4.2 Написать property тест для полноты объектов
+- [x] 4.2 Написать property тест для полноты объектов
 
   - **Property 2: Полнота отображения объектов метаданных**
   - **Validates: Requirements 1.3**
