@@ -84,7 +84,7 @@
   - **Property 7: Валидация изменений свойств**
   - **Validates: Requirements 3.5**
 
-- [ ] 7. Реализовать Metadata Tree Provider
+- [x] 7. Реализовать Metadata Tree Provider
 
   - Создать MetadataTreeProvider класс, реализующий vscode.TreeDataProvider
   - Реализовать методы getTreeItem, getChildren для построения дерева
@@ -93,12 +93,12 @@
   - Интегрировать с MetadataService для получения данных
   - _Requirements: 1.1, 1.2, 1.3, 10.1, 10.5_
 
-- [ ] 7.1 Написать property тест для иконок
+- [x] 7.1 Написать property тест для иконок
 
   - **Property 23: Уникальные иконки для типов объектов**
   - **Validates: Requirements 10.1**
 
-- [ ] 7.2 Написать property тест для вложенности
+- [x] 7.2 Написать property тест для вложенности
 
   - **Property 24: Вложенность дочерних элементов**
   - **Validates: Requirements 10.5**

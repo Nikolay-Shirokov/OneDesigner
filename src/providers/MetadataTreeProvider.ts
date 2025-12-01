@@ -1,5 +1,37 @@
 import * as vscode from 'vscode';
 import { MetadataNode, TreeItemCollapsibleState } from '../models';
+import { MetadataType } from '../types';
+
+/**
+ * Maps metadata types to VS Code theme icons
+ */
+export function getIconForMetadataType(type: MetadataType): vscode.ThemeIcon {
+  const iconMap: Record<MetadataType, string> = {
+    [MetadataType.Configuration]: 'package',
+    [MetadataType.CommonModule]: 'file-code',
+    [MetadataType.Subsystem]: 'folder',
+    [MetadataType.Role]: 'shield',
+    [MetadataType.Catalog]: 'book',
+    [MetadataType.Document]: 'file-text',
+    [MetadataType.DocumentJournal]: 'notebook',
+    [MetadataType.Enum]: 'list-ordered',
+    [MetadataType.Report]: 'graph',
+    [MetadataType.DataProcessor]: 'gear',
+    [MetadataType.ChartOfCharacteristicTypes]: 'type-hierarchy',
+    [MetadataType.ChartOfAccounts]: 'credit-card',
+    [MetadataType.ChartOfCalculationTypes]: 'calculator',
+    [MetadataType.InformationRegister]: 'database',
+    [MetadataType.AccumulationRegister]: 'archive',
+    [MetadataType.AccountingRegister]: 'table',
+    [MetadataType.CalculationRegister]: 'symbol-numeric',
+    [MetadataType.BusinessProcess]: 'workflow',
+    [MetadataType.Task]: 'checklist',
+    [MetadataType.ExternalDataSource]: 'plug',
+  };
+
+  const iconId = iconMap[type] || 'file';
+  return new vscode.ThemeIcon(iconId);
+}
 
 /**
  * Converts our TreeItemCollapsibleState to vscode.TreeItemCollapsibleState
@@ -42,7 +74,7 @@ export function metadataNodeToTreeItem(node: MetadataNode): vscode.TreeItem {
 
 /**
  * Metadata Tree Data Provider for VS Code
- * This will be implemented in task 7
+ * Provides tree view for 1C configuration metadata
  */
 export class MetadataTreeProvider implements vscode.TreeDataProvider<MetadataNode> {
   private _onDidChangeTreeData: vscode.EventEmitter<MetadataNode | undefined | null | void> = 
@@ -50,19 +82,52 @@ export class MetadataTreeProvider implements vscode.TreeDataProvider<MetadataNod
   readonly onDidChangeTreeData: vscode.Event<MetadataNode | undefined | null | void> = 
     this._onDidChangeTreeData.event;
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private metadataService: any; // Will be injected
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  constructor(metadataService?: any) {
+    this.metadataService = metadataService;
+  }
+
+  /**
+   * Set the metadata service
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  setMetadataService(metadataService: any): void {
+    this.metadataService = metadataService;
+  }
+
+  /**
+   * Refresh the tree view
+   */
   refresh(): void {
     this._onDidChangeTreeData.fire();
   }
 
+  /**
+   * Get tree item representation for a node
+   */
   getTreeItem(element: MetadataNode): vscode.TreeItem {
     return metadataNodeToTreeItem(element);
   }
 
+  /**
+   * Get children for a node
+   * If element is undefined, returns root nodes
+   */
   async getChildren(element?: MetadataNode): Promise<MetadataNode[]> {
-    // TODO: Implement in task 7
-    if (!element) {
+    // If no metadata service, return empty
+    if (!this.metadataService) {
       return [];
     }
+
+    // If no element, return root level nodes
+    if (!element) {
+      return this.metadataService.getMetadataTree();
+    }
+
+    // Return children of the element
     return element.children || [];
   }
 }

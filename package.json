@@ -30,9 +30,32 @@
   ],
   "main": "./dist/extension.js",
   "contributes": {
-    "commands": [],
-    "views": {},
-    "menus": {}
+    "commands": [
+      {
+        "command": "1c-vscode-extension.refreshMetadata",
+        "title": "Refresh Metadata Tree",
+        "icon": "$(refresh)"
+      }
+    ],
+    "views": {
+      "explorer": [
+        {
+          "id": "1cMetadataExplorer",
+          "name": "1C Metadata",
+          "icon": "$(package)",
+          "contextualTitle": "1C Configuration"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "1c-vscode-extension.refreshMetadata",
+          "when": "view == 1cMetadataExplorer",
+          "group": "navigation"
+        }
+      ]
+    }
   },
   "scripts": {
     "vscode:prepublish": "npm run package",

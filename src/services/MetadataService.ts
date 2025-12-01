@@ -165,7 +165,8 @@ export class MetadataService {
       'common',
       'Общие',
       MetadataType.Configuration,
-      TreeItemCollapsibleState.Collapsed
+      TreeItemCollapsibleState.Collapsed,
+      { id: 'folder' }
     );
 
     commonNode.children = [];
@@ -179,7 +180,8 @@ export class MetadataService {
       const subsystemsNode = this.createTypeGroupNode(
         'subsystems',
         'Подсистемы',
-        this.configuration.metadata.subsystems
+        this.configuration.metadata.subsystems,
+        MetadataType.Subsystem
       );
       commonNode.children.push(subsystemsNode);
     }
@@ -189,7 +191,8 @@ export class MetadataService {
       const modulesNode = this.createTypeGroupNode(
         'commonModules',
         'Общие модули',
-        this.configuration.metadata.commonModules
+        this.configuration.metadata.commonModules,
+        MetadataType.CommonModule
       );
       commonNode.children.push(modulesNode);
     }
@@ -199,7 +202,8 @@ export class MetadataService {
       const rolesNode = this.createTypeGroupNode(
         'roles',
         'Роли',
-        this.configuration.metadata.roles
+        this.configuration.metadata.roles,
+        MetadataType.Role
       );
       commonNode.children.push(rolesNode);
     }
@@ -222,7 +226,8 @@ export class MetadataService {
       nodes.push(this.createTypeGroupNode(
         'catalogs',
         'Справочники',
-        this.configuration.metadata.catalogs
+        this.configuration.metadata.catalogs,
+        MetadataType.Catalog
       ));
     }
 
@@ -231,7 +236,8 @@ export class MetadataService {
       nodes.push(this.createTypeGroupNode(
         'documents',
         'Документы',
-        this.configuration.metadata.documents
+        this.configuration.metadata.documents,
+        MetadataType.Document
       ));
     }
 
@@ -240,7 +246,8 @@ export class MetadataService {
       nodes.push(this.createTypeGroupNode(
         'documentJournals',
         'Журналы документов',
-        this.configuration.metadata.documentJournals
+        this.configuration.metadata.documentJournals,
+        MetadataType.DocumentJournal
       ));
     }
 
@@ -249,7 +256,8 @@ export class MetadataService {
       nodes.push(this.createTypeGroupNode(
         'enums',
         'Перечисления',
-        this.configuration.metadata.enums
+        this.configuration.metadata.enums,
+        MetadataType.Enum
       ));
     }
 
@@ -258,7 +266,8 @@ export class MetadataService {
       nodes.push(this.createTypeGroupNode(
         'reports',
         'Отчеты',
-        this.configuration.metadata.reports
+        this.configuration.metadata.reports,
+        MetadataType.Report
       ));
     }
 
@@ -267,7 +276,8 @@ export class MetadataService {
       nodes.push(this.createTypeGroupNode(
         'dataProcessors',
         'Обработки',
-        this.configuration.metadata.dataProcessors
+        this.configuration.metadata.dataProcessors,
+        MetadataType.DataProcessor
       ));
     }
 
@@ -276,7 +286,8 @@ export class MetadataService {
       nodes.push(this.createTypeGroupNode(
         'informationRegisters',
         'Регистры сведений',
-        this.configuration.metadata.informationRegisters
+        this.configuration.metadata.informationRegisters,
+        MetadataType.InformationRegister
       ));
     }
 
@@ -285,7 +296,8 @@ export class MetadataService {
       nodes.push(this.createTypeGroupNode(
         'accumulationRegisters',
         'Регистры накопления',
-        this.configuration.metadata.accumulationRegisters
+        this.configuration.metadata.accumulationRegisters,
+        MetadataType.AccumulationRegister
       ));
     }
 
@@ -294,7 +306,8 @@ export class MetadataService {
       nodes.push(this.createTypeGroupNode(
         'businessProcesses',
         'Бизнес-процессы',
-        this.configuration.metadata.businessProcesses
+        this.configuration.metadata.businessProcesses,
+        MetadataType.BusinessProcess
       ));
     }
 
@@ -303,7 +316,8 @@ export class MetadataService {
       nodes.push(this.createTypeGroupNode(
         'tasks',
         'Задачи',
-        this.configuration.metadata.tasks
+        this.configuration.metadata.tasks,
+        MetadataType.Task
       ));
     }
 
@@ -316,25 +330,111 @@ export class MetadataService {
   private createTypeGroupNode(
     id: string,
     label: string,
-    objects: MetadataObject[]
+    objects: MetadataObject[],
+    groupType: MetadataType
   ): MetadataNode {
     const groupNode = createMetadataNode(
       id,
       label,
-      MetadataType.Configuration,
-      TreeItemCollapsibleState.Collapsed
+      groupType,
+      TreeItemCollapsibleState.Collapsed,
+      { id: 'folder' }
     );
 
-    groupNode.children = objects.map(obj => 
-      createMetadataNode(
+    groupNode.children = objects.map(obj => {
+      // Determine if object has children (forms, modules, etc.)
+      const hasChildren = (obj.forms && obj.forms.length > 0) || 
+                         (obj.modules && obj.modules.length > 0);
+      
+      const node = createMetadataNode(
         obj.id,
         obj.name,
         obj.type,
-        TreeItemCollapsibleState.None
-      )
-    );
+        hasChildren ? TreeItemCollapsibleState.Collapsed : TreeItemCollapsibleState.None,
+        { id: this.getIconIdForType(obj.type) }
+      );
+
+      // Add child nodes for forms and modules if they exist
+      if (hasChildren) {
+        node.children = [];
+        
+        // Add forms
+        if (obj.forms && obj.forms.length > 0) {
+          for (const form of obj.forms) {
+            node.children.push(createMetadataNode(
+              `${obj.id}.form.${form.name}`,
+              form.name,
+              obj.type,
+              TreeItemCollapsibleState.None,
+              { id: 'window' }
+            ));
+          }
+        }
+
+        // Add modules
+        if (obj.modules && obj.modules.length > 0) {
+          for (const module of obj.modules) {
+            node.children.push(createMetadataNode(
+              `${obj.id}.module.${module.type}`,
+              this.getModuleLabel(module.type),
+              obj.type,
+              TreeItemCollapsibleState.None,
+              { id: 'file-code' }
+            ));
+          }
+        }
+      }
+
+      return node;
+    });
 
     return groupNode;
+  }
+
+  /**
+   * Get icon ID for metadata type
+   */
+  private getIconIdForType(type: MetadataType): string {
+    const iconMap: Record<MetadataType, string> = {
+      [MetadataType.Configuration]: 'package',
+      [MetadataType.CommonModule]: 'file-code',
+      [MetadataType.Subsystem]: 'folder',
+      [MetadataType.Role]: 'shield',
+      [MetadataType.Catalog]: 'book',
+      [MetadataType.Document]: 'file-text',
+      [MetadataType.DocumentJournal]: 'notebook',
+      [MetadataType.Enum]: 'list-ordered',
+      [MetadataType.Report]: 'graph',
+      [MetadataType.DataProcessor]: 'gear',
+      [MetadataType.ChartOfCharacteristicTypes]: 'type-hierarchy',
+      [MetadataType.ChartOfAccounts]: 'credit-card',
+      [MetadataType.ChartOfCalculationTypes]: 'calculator',
+      [MetadataType.InformationRegister]: 'database',
+      [MetadataType.AccumulationRegister]: 'archive',
+      [MetadataType.AccountingRegister]: 'table',
+      [MetadataType.CalculationRegister]: 'symbol-numeric',
+      [MetadataType.BusinessProcess]: 'workflow',
+      [MetadataType.Task]: 'checklist',
+      [MetadataType.ExternalDataSource]: 'plug',
+    };
+
+    return iconMap[type] || 'file';
+  }
+
+  /**
+   * Get human-readable label for module type
+   */
+  private getModuleLabel(moduleType: string): string {
+    const labelMap: Record<string, string> = {
+      ObjectModule: 'Модуль объекта',
+      ManagerModule: 'Модуль менеджера',
+      FormModule: 'Модуль формы',
+      CommonModule: 'Общий модуль',
+      CommandModule: 'Модуль команды',
+      RecordSetModule: 'Модуль набора записей',
+    };
+
+    return labelMap[moduleType] || moduleType;
   }
 
   /**
