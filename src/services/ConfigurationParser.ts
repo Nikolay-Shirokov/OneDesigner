@@ -1,0 +1,658 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import { XMLParser } from 'fast-xml-parser';
+import * as iconv from 'iconv-lite';
+import { Configuration, createEmptyMetadataCollection } from '../models/Configuration';
+import { MetadataObject, createMetadataObject } from '../models/MetadataObject';
+import { FormDefinition, createFormDefinition, createFormElement, FormElement, FormAttribute, FormCommand } from '../models/FormDefinition';
+import { ModuleDefinition, createModuleDefinition } from '../models/ModuleDefinition';
+import { MetadataType, ModuleType, FormElementType } from '../types';
+
+/**
+ * Parsing context for error reporting
+ */
+export interface ParsingContext {
+  filePath: string;
+  line?: number;
+  column?: number;
+  objectType?: string;
+}
+
+/**
+ * Parsing error with context
+ */
+export class ParsingError extends Error {
+  constructor(
+    message: string,
+    public context: ParsingContext
+  ) {
+    super(message);
+    this.name = 'ParsingError';
+  }
+}
+
+/**
+ * Configuration Parser Service
+ * Parses 1C configuration XML files
+ */
+export class ConfigurationParser {
+  private xmlParser: XMLParser;
+
+  constructor() {
+    // Configure XML parser
+    this.xmlParser = new XMLParser({
+      ignoreAttributes: false,
+      attributeNamePrefix: '@_',
+      textNodeName: '#text',
+      parseAttributeValue: true,
+      trimValues: true,
+    });
+  }
+
+  /**
+   * Parse entire configuration from root path
+   */
+  async parseConfiguration(rootPath: string): Promise<Configuration> {
+    const context: ParsingContext = {
+      filePath: path.join(rootPath, 'Configuration.xml'),
+    };
+
+    try {
+      // Read and parse main configuration file
+      const configFilePath = path.join(rootPath, 'Configuration.xml');
+      
+      if (!fs.existsSync(configFilePath)) {
+        throw new ParsingError(
+          `Configuration.xml not found at ${configFilePath}`,
+          context
+        );
+      }
+
+      const configContent = await this.readFileWithEncoding(configFilePath);
+      const configData = this.xmlParser.parse(configContent);
+
+      // Extract configuration name and version
+      const configName = this.extractConfigurationName(configData);
+      const configVersion = this.extractConfigurationVersion(configData);
+
+      // Create configuration object
+      const configuration: Configuration = {
+        name: configName,
+        version: configVersion,
+        rootPath,
+        metadata: createEmptyMetadataCollection(),
+      };
+
+      // Parse metadata objects from subdirectories
+      await this.parseMetadataObjects(rootPath, configuration);
+
+      return configuration;
+    } catch (error) {
+      if (error instanceof ParsingError) {
+        throw error;
+      }
+      throw new ParsingError(
+        `Failed to parse configuration: ${error instanceof Error ? error.message : String(error)}`,
+        context
+      );
+    }
+  }
+
+  /**
+   * Parse a single metadata object
+   */
+  async parseMetadataObject(filePath: string): Promise<MetadataObject> {
+    const context: ParsingContext = { filePath };
+
+    try {
+      if (!fs.existsSync(filePath)) {
+        throw new ParsingError(`File not found: ${filePath}`, context);
+      }
+
+      const content = await this.readFileWithEncoding(filePath);
+      const data = this.xmlParser.parse(content);
+
+      // Determine metadata type from file path or content
+      const metadataType = this.determineMetadataType(filePath, data);
+      context.objectType = metadataType;
+
+      // Extract object name
+      const objectName = this.extractObjectName(data, filePath);
+
+      // Create metadata object
+      const id = this.generateObjectId(metadataType, objectName);
+      const metadataObject = createMetadataObject(id, objectName, metadataType, filePath);
+
+      // Parse properties
+      this.parseObjectProperties(data, metadataObject);
+
+      // Find associated modules and forms
+      await this.findAssociatedFiles(filePath, metadataObject);
+
+      return metadataObject;
+    } catch (error) {
+      if (error instanceof ParsingError) {
+        throw error;
+      }
+      throw new ParsingError(
+        `Failed to parse metadata object: ${error instanceof Error ? error.message : String(error)}`,
+        context
+      );
+    }
+  }
+
+  /**
+   * Parse a form definition
+   */
+  async parseForm(filePath: string): Promise<FormDefinition> {
+    const context: ParsingContext = { filePath };
+
+    try {
+      if (!fs.existsSync(filePath)) {
+        throw new ParsingError(`Form file not found: ${filePath}`, context);
+      }
+
+      const content = await this.readFileWithEncoding(filePath);
+      const data = this.xmlParser.parse(content);
+
+      // Extract form name
+      const formName = this.extractFormName(data, filePath);
+      const formId = this.generateFormId(formName);
+
+      // Create form definition
+      const formDefinition = createFormDefinition(formId, formName, filePath);
+
+      // Parse form elements
+      if (data.Form?.ChildItems) {
+        formDefinition.elements = this.parseFormElements(data.Form.ChildItems);
+      }
+
+      // Parse form attributes
+      if (data.Form?.Attributes) {
+        formDefinition.attributes = this.parseFormAttributes(data.Form.Attributes);
+      }
+
+      // Parse form commands
+      if (data.Form?.Commands) {
+        formDefinition.commands = this.parseFormCommands(data.Form.Commands);
+      }
+
+      return formDefinition;
+    } catch (error) {
+      if (error instanceof ParsingError) {
+        throw error;
+      }
+      throw new ParsingError(
+        `Failed to parse form: ${error instanceof Error ? error.message : String(error)}`,
+        context
+      );
+    }
+  }
+
+  /**
+   * Parse a module file
+   */
+  async parseModule(filePath: string): Promise<ModuleDefinition> {
+    const context: ParsingContext = { filePath };
+
+    try {
+      if (!fs.existsSync(filePath)) {
+        throw new ParsingError(`Module file not found: ${filePath}`, context);
+      }
+
+      // Read module content preserving all formatting and comments
+      const content = await this.readFileWithEncoding(filePath);
+
+      // Determine module type from file path
+      const moduleType = this.determineModuleType(filePath);
+
+      // Generate module ID
+      const moduleId = this.generateModuleId(filePath);
+
+      return createModuleDefinition(moduleId, moduleType, content, filePath);
+    } catch (error) {
+      if (error instanceof ParsingError) {
+        throw error;
+      }
+      throw new ParsingError(
+        `Failed to parse module: ${error instanceof Error ? error.message : String(error)}`,
+        context
+      );
+    }
+  }
+
+  /**
+   * Read file with proper encoding detection (UTF-8, UTF-8 BOM)
+   */
+  private async readFileWithEncoding(filePath: string): Promise<string> {
+    return new Promise((resolve, reject) => {
+      fs.readFile(filePath, (err, buffer) => {
+        if (err) {
+          reject(err);
+          return;
+        }
+
+        try {
+          // Check for UTF-8 BOM
+          if (buffer.length >= 3 && 
+              buffer[0] === 0xEF && 
+              buffer[1] === 0xBB && 
+              buffer[2] === 0xBF) {
+            // UTF-8 with BOM - strip BOM and decode
+            const content = iconv.decode(buffer.slice(3), 'utf8');
+            resolve(content);
+          } else {
+            // Try UTF-8 without BOM
+            const content = iconv.decode(buffer, 'utf8');
+            resolve(content);
+          }
+        } catch (error) {
+          reject(error);
+        }
+      });
+    });
+  }
+
+  /**
+   * Extract configuration name from parsed data
+   */
+  private extractConfigurationName(data: Record<string, unknown>): string {
+    const mdObject = data.MetaDataObject as Record<string, unknown> | undefined;
+    const config = mdObject?.Configuration as Record<string, unknown> | undefined;
+    const props = config?.Properties as Record<string, unknown> | undefined;
+    return (props?.Name as string) || 'Unknown';
+  }
+
+  /**
+   * Extract configuration version from parsed data
+   */
+  private extractConfigurationVersion(data: Record<string, unknown>): string {
+    const mdObject = data.MetaDataObject as Record<string, unknown> | undefined;
+    const config = mdObject?.Configuration as Record<string, unknown> | undefined;
+    const props = config?.Properties as Record<string, unknown> | undefined;
+    return (props?.Version as string) || '1.0.0';
+  }
+
+  /**
+   * Parse metadata objects from subdirectories
+   */
+  private async parseMetadataObjects(rootPath: string, configuration: Configuration): Promise<void> {
+    // Define metadata type mappings
+    const metadataTypeMappings: Array<{ dir: string; type: MetadataType; collection: keyof typeof configuration.metadata }> = [
+      { dir: 'CommonModules', type: MetadataType.CommonModule, collection: 'commonModules' },
+      { dir: 'Subsystems', type: MetadataType.Subsystem, collection: 'subsystems' },
+      { dir: 'Roles', type: MetadataType.Role, collection: 'roles' },
+      { dir: 'Catalogs', type: MetadataType.Catalog, collection: 'catalogs' },
+      { dir: 'Documents', type: MetadataType.Document, collection: 'documents' },
+      { dir: 'DocumentJournals', type: MetadataType.DocumentJournal, collection: 'documentJournals' },
+      { dir: 'Enums', type: MetadataType.Enum, collection: 'enums' },
+      { dir: 'Reports', type: MetadataType.Report, collection: 'reports' },
+      { dir: 'DataProcessors', type: MetadataType.DataProcessor, collection: 'dataProcessors' },
+      { dir: 'InformationRegisters', type: MetadataType.InformationRegister, collection: 'informationRegisters' },
+      { dir: 'AccumulationRegisters', type: MetadataType.AccumulationRegister, collection: 'accumulationRegisters' },
+      { dir: 'BusinessProcesses', type: MetadataType.BusinessProcess, collection: 'businessProcesses' },
+      { dir: 'Tasks', type: MetadataType.Task, collection: 'tasks' },
+    ];
+
+    for (const mapping of metadataTypeMappings) {
+      const dirPath = path.join(rootPath, mapping.dir);
+      
+      if (fs.existsSync(dirPath)) {
+        try {
+          const items = fs.readdirSync(dirPath);
+          
+          for (const item of items) {
+            const itemPath = path.join(dirPath, item);
+            const stat = fs.statSync(itemPath);
+            
+            if (stat.isDirectory()) {
+              // Look for metadata XML file
+              const xmlFile = path.join(itemPath, `${item}.xml`);
+              
+              if (fs.existsSync(xmlFile)) {
+                try {
+                  const metadataObject = await this.parseMetadataObject(xmlFile);
+                  configuration.metadata[mapping.collection].push(metadataObject);
+                } catch (error) {
+                  // Log error but continue processing other files
+                  console.error(`Error parsing ${xmlFile}:`, error);
+                }
+              }
+            }
+          }
+        } catch (error) {
+          console.error(`Error reading directory ${dirPath}:`, error);
+        }
+      }
+    }
+  }
+
+  /**
+   * Determine metadata type from file path or content
+   */
+  private determineMetadataType(filePath: string, _data: Record<string, unknown>): MetadataType {
+    // Try to determine from file path
+    const pathParts = filePath.split(path.sep);
+    
+    for (let i = pathParts.length - 1; i >= 0; i--) {
+      const part = pathParts[i];
+      
+      if (part === 'CommonModules') {return MetadataType.CommonModule;}
+      if (part === 'Subsystems') {return MetadataType.Subsystem;}
+      if (part === 'Roles') {return MetadataType.Role;}
+      if (part === 'Catalogs') {return MetadataType.Catalog;}
+      if (part === 'Documents') {return MetadataType.Document;}
+      if (part === 'DocumentJournals') {return MetadataType.DocumentJournal;}
+      if (part === 'Enums') {return MetadataType.Enum;}
+      if (part === 'Reports') {return MetadataType.Report;}
+      if (part === 'DataProcessors') {return MetadataType.DataProcessor;}
+      if (part === 'InformationRegisters') {return MetadataType.InformationRegister;}
+      if (part === 'AccumulationRegisters') {return MetadataType.AccumulationRegister;}
+      if (part === 'BusinessProcesses') {return MetadataType.BusinessProcess;}
+      if (part === 'Tasks') {return MetadataType.Task;}
+    }
+
+    // Default fallback
+    return MetadataType.CommonModule;
+  }
+
+  /**
+   * Extract object name from parsed data
+   */
+  private extractObjectName(data: Record<string, unknown>, filePath: string): string {
+    // Try various paths where name might be
+    const mdObject = data.MetaDataObject as Record<string, unknown> | undefined;
+    
+    if (mdObject) {
+      const keys = Object.keys(mdObject);
+      
+      if (keys.length > 0) {
+        const firstKey = keys[0];
+        const obj = mdObject[firstKey] as Record<string, unknown> | undefined;
+        
+        if (obj) {
+          const props = obj.Properties as Record<string, unknown> | undefined;
+          if (props?.Name) {
+            return props.Name as string;
+          }
+          if (obj['@_name']) {
+            return obj['@_name'] as string;
+          }
+        }
+      }
+    }
+
+    // Fallback to filename
+    return path.basename(filePath, '.xml');
+  }
+
+  /**
+   * Generate object ID
+   */
+  private generateObjectId(type: MetadataType, name: string): string {
+    return `${type}.${name}`;
+  }
+
+  /**
+   * Parse object properties from XML data
+   */
+  private parseObjectProperties(data: Record<string, unknown>, metadataObject: MetadataObject): void {
+    const mdObject = data.MetaDataObject as Record<string, unknown> | undefined;
+    
+    if (mdObject) {
+      const keys = Object.keys(mdObject);
+      
+      if (keys.length > 0) {
+        const firstKey = keys[0];
+        const obj = mdObject[firstKey] as Record<string, unknown> | undefined;
+        
+        if (obj?.Properties) {
+          const props = obj.Properties as Record<string, unknown>;
+          
+          for (const [key, value] of Object.entries(props)) {
+            metadataObject.properties.set(key, value);
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Find associated module and form files
+   */
+  private async findAssociatedFiles(filePath: string, metadataObject: MetadataObject): Promise<void> {
+    const dir = path.dirname(filePath);
+
+    // Look for modules
+    const moduleExtensions = ['.bsl', '.txt'];
+    const moduleTypes = ['ObjectModule', 'ManagerModule', 'RecordSetModule'];
+
+    for (const moduleType of moduleTypes) {
+      for (const ext of moduleExtensions) {
+        const modulePath = path.join(dir, `${moduleType}${ext}`);
+        
+        if (fs.existsSync(modulePath)) {
+          metadataObject.modules.push({
+            type: moduleType,
+            filePath: modulePath,
+          });
+        }
+      }
+    }
+
+    // Look for forms
+    const formsDir = path.join(dir, 'Forms');
+    
+    if (fs.existsSync(formsDir)) {
+      try {
+        const formItems = fs.readdirSync(formsDir);
+        
+        for (const formItem of formItems) {
+          const formPath = path.join(formsDir, formItem);
+          const stat = fs.statSync(formPath);
+          
+          if (stat.isDirectory()) {
+            const formXml = path.join(formPath, 'Form.xml');
+            
+            if (fs.existsSync(formXml)) {
+              metadataObject.forms.push({
+                name: formItem,
+                filePath: formXml,
+              });
+            }
+          }
+        }
+      } catch (error) {
+        console.error(`Error reading forms directory ${formsDir}:`, error);
+      }
+    }
+  }
+
+  /**
+   * Extract form name from parsed data
+   */
+  private extractFormName(data: Record<string, unknown>, filePath: string): string {
+    const form = data.Form as Record<string, unknown> | undefined;
+    
+    if (form?.['@_name']) {
+      return form['@_name'] as string;
+    }
+    
+    const props = form?.Properties as Record<string, unknown> | undefined;
+    if (props?.Name) {
+      return props.Name as string;
+    }
+
+    // Fallback to parent directory name
+    return path.basename(path.dirname(filePath));
+  }
+
+  /**
+   * Generate form ID
+   */
+  private generateFormId(name: string): string {
+    return `Form.${name}`;
+  }
+
+  /**
+   * Parse form elements from XML data
+   */
+  private parseFormElements(childItems: unknown, parent: FormElement | null = null): FormElement[] {
+    const elements: FormElement[] = [];
+
+    if (!childItems) {return elements;}
+
+    // Handle both array and single object
+    const items = Array.isArray(childItems) ? childItems : [childItems];
+
+    for (const item of items) {
+      if (!item) {continue;}
+
+      const itemObj = item as Record<string, unknown>;
+
+      // Determine element type
+      const elementType = this.determineFormElementType(itemObj);
+      const elementName = (itemObj['@_name'] || itemObj.name || 'Unnamed') as string;
+      const elementId = `${elementName}_${Date.now()}_${Math.random()}`;
+
+      const element = createFormElement(elementId, elementType, elementName, parent);
+
+      // Parse properties
+      const props = itemObj.Properties as Record<string, unknown> | undefined;
+      if (props) {
+        for (const [key, value] of Object.entries(props)) {
+          element.properties.set(key, value);
+        }
+      }
+
+      // Parse child elements recursively
+      if (itemObj.ChildItems) {
+        element.children = this.parseFormElements(itemObj.ChildItems, element);
+      }
+
+      elements.push(element);
+    }
+
+    return elements;
+  }
+
+  /**
+   * Determine form element type
+   */
+  private determineFormElementType(item: Record<string, unknown>): FormElementType {
+    const type = (item['@_type'] || item.type) as string | undefined;
+
+    switch (type) {
+      case 'Group':
+        return FormElementType.Group;
+      case 'Field':
+        return FormElementType.Field;
+      case 'Button':
+        return FormElementType.Button;
+      case 'Table':
+        return FormElementType.Table;
+      case 'Label':
+        return FormElementType.Label;
+      case 'Picture':
+        return FormElementType.Picture;
+      case 'Chart':
+        return FormElementType.Chart;
+      default:
+        return FormElementType.Group;
+    }
+  }
+
+  /**
+   * Parse form attributes
+   */
+  private parseFormAttributes(attributes: unknown): FormAttribute[] {
+    const result: FormAttribute[] = [];
+
+    if (!attributes) {return result;}
+
+    const items = Array.isArray(attributes) ? attributes : [attributes];
+
+    for (const attr of items) {
+      if (!attr) {continue;}
+
+      const attrObj = attr as Record<string, unknown>;
+
+      const attribute: FormAttribute = {
+        name: (attrObj['@_name'] || attrObj.name || 'Unnamed') as string,
+        type: (attrObj['@_type'] || attrObj.type || 'String') as string,
+        properties: new Map<string, unknown>(),
+      };
+
+      const props = attrObj.Properties as Record<string, unknown> | undefined;
+      if (props) {
+        for (const [key, value] of Object.entries(props)) {
+          attribute.properties.set(key, value);
+        }
+      }
+
+      result.push(attribute);
+    }
+
+    return result;
+  }
+
+  /**
+   * Parse form commands
+   */
+  private parseFormCommands(commands: unknown): FormCommand[] {
+    const result: FormCommand[] = [];
+
+    if (!commands) {return result;}
+
+    const items = Array.isArray(commands) ? commands : [commands];
+
+    for (const cmd of items) {
+      if (!cmd) {continue;}
+
+      const cmdObj = cmd as Record<string, unknown>;
+
+      const command: FormCommand = {
+        name: (cmdObj['@_name'] || cmdObj.name || 'Unnamed') as string,
+        action: (cmdObj['@_action'] || cmdObj.action || '') as string,
+        properties: new Map<string, unknown>(),
+      };
+
+      const props = cmdObj.Properties as Record<string, unknown> | undefined;
+      if (props) {
+        for (const [key, value] of Object.entries(props)) {
+          command.properties.set(key, value);
+        }
+      }
+
+      result.push(command);
+    }
+
+    return result;
+  }
+
+  /**
+   * Determine module type from file path
+   */
+  private determineModuleType(filePath: string): ModuleType {
+    const fileName = path.basename(filePath, path.extname(filePath));
+
+    if (fileName.includes('ObjectModule')) {return ModuleType.ObjectModule;}
+    if (fileName.includes('ManagerModule')) {return ModuleType.ManagerModule;}
+    if (fileName.includes('FormModule')) {return ModuleType.FormModule;}
+    if (fileName.includes('CommandModule')) {return ModuleType.CommandModule;}
+    if (fileName.includes('RecordSetModule')) {return ModuleType.RecordSetModule;}
+
+    // Check if in CommonModules directory
+    if (filePath.includes('CommonModules')) {return ModuleType.CommonModule;}
+
+    return ModuleType.CommonModule;
+  }
+
+  /**
+   * Generate module ID from file path
+   */
+  private generateModuleId(filePath: string): string {
+    const fileName = path.basename(filePath, path.extname(filePath));
+    return `Module.${fileName}`;
+  }
+}

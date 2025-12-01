@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
  * Extension activation function
  * Called when the extension is activated
  */
-export function activate(context: vscode.ExtensionContext): void {
+export function activate(_context: vscode.ExtensionContext): void {
   console.log('1C Configuration Tools extension is now active');
 
   // TODO: Register TreeView providers

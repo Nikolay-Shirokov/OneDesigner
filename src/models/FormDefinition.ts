@@ -11,7 +11,7 @@ export interface FormAttribute {
   type: string;
   
   /** Attribute properties */
-  properties: Map<string, any>;
+  properties: Map<string, unknown>;
 }
 
 /**
@@ -25,7 +25,7 @@ export interface FormCommand {
   action: string;
   
   /** Command properties */
-  properties: Map<string, any>;
+  properties: Map<string, unknown>;
 }
 
 /**
@@ -42,7 +42,7 @@ export interface FormElement {
   name: string;
   
   /** Element properties */
-  properties: Map<string, any>;
+  properties: Map<string, unknown>;
   
   /** Child elements */
   children: FormElement[];
@@ -87,7 +87,7 @@ export function createFormElement(
     id,
     type,
     name,
-    properties: new Map<string, any>(),
+    properties: new Map<string, unknown>(),
     children: [],
     parent,
   };

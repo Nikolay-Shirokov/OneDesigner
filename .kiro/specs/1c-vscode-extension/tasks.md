@@ -29,7 +29,7 @@
   - **Property 21: Идентификация всех типов объектов**
   - **Validates: Requirements 8.3**
 
-- [ ] 3. Реализовать Configuration Parser Service
+- [x] 3. Реализовать Configuration Parser Service
 
   - Создать ConfigurationParser класс с методами parseConfiguration, parseMetadataObject, parseForm, parseModule
   - Реализовать парсинг XML-файлов с использованием fast-xml-parser
@@ -37,12 +37,12 @@
   - Реализовать обработку ошибок парсинга с логированием
   - _Requirements: 8.1, 8.2, 8.4, 8.5_
 
-- [ ] 3.1 Написать property тест для парсинга XML
+- [x] 3.1 Написать property тест для парсинга XML
 
   - **Property 20: Корректный парсинг XML**
   - **Validates: Requirements 8.1**
 
-- [ ] 3.2 Написать property тест для round trip модулей
+- [x] 3.2 Написать property тест для round trip модулей
 
   - **Property 22: Round trip для модулей**
   - **Validates: Requirements 8.5**

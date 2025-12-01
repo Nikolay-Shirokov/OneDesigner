@@ -36,7 +36,7 @@ export interface MetadataObject {
   type: MetadataType;
   
   /** Object properties */
-  properties: Map<string, any>;
+  properties: Map<string, unknown>;
   
   /** Associated modules */
   modules: ModuleReference[];
@@ -61,7 +61,7 @@ export function createMetadataObject(
     id,
     name,
     type,
-    properties: new Map<string, any>(),
+    properties: new Map<string, unknown>(),
     modules: [],
     forms: [],
     filePath,
