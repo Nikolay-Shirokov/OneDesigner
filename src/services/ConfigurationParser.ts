@@ -443,26 +443,47 @@ export class ConfigurationParser {
    */
   private async findAssociatedFiles(filePath: string, metadataObject: MetadataObject): Promise<void> {
     const dir = path.dirname(filePath);
+    const fileName = path.basename(filePath, '.xml');
+    
+    // Determine the object directory
+    // If XML is in a subdirectory with the same name, use that directory
+    // Otherwise, look for a subdirectory with the object name
+    let objectDir = dir;
+    const potentialObjectDir = path.join(dir, fileName);
+    if (fs.existsSync(potentialObjectDir) && fs.statSync(potentialObjectDir).isDirectory()) {
+      objectDir = potentialObjectDir;
+    }
 
-    // Look for modules
+    // Look for modules in both object directory and Ext subdirectory
     const moduleExtensions = ['.bsl', '.txt'];
     const moduleTypes = ['ObjectModule', 'ManagerModule', 'RecordSetModule', 'FormModule', 'CommandModule'];
+    const moduleDirs = [objectDir, path.join(objectDir, 'Ext')];
 
-    for (const moduleType of moduleTypes) {
-      for (const ext of moduleExtensions) {
-        const modulePath = path.join(dir, `${moduleType}${ext}`);
-        
-        if (fs.existsSync(modulePath)) {
-          metadataObject.modules.push({
-            type: moduleType,
-            filePath: modulePath,
-          });
+    for (const moduleDir of moduleDirs) {
+      if (!fs.existsSync(moduleDir)) {
+        continue;
+      }
+
+      for (const moduleType of moduleTypes) {
+        for (const ext of moduleExtensions) {
+          const modulePath = path.join(moduleDir, `${moduleType}${ext}`);
+          
+          if (fs.existsSync(modulePath)) {
+            // Check if this module is not already added
+            const alreadyExists = metadataObject.modules.some(m => m.type === moduleType);
+            if (!alreadyExists) {
+              metadataObject.modules.push({
+                type: moduleType,
+                filePath: modulePath,
+              });
+            }
+          }
         }
       }
     }
 
     // Look for forms
-    const formsDir = path.join(dir, 'Forms');
+    const formsDir = path.join(objectDir, 'Forms');
     
     if (fs.existsSync(formsDir)) {
       try {
