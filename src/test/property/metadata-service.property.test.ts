@@ -304,10 +304,17 @@ describe('Metadata Service Property-Based Tests', () => {
         fc.asyncProperty(
           configNameArb,
           configVersionArb,
-          fc.array(objectNameArb, { minLength: 1, maxLength: 10 }).map(names => 
-            // Ensure unique names
-            Array.from(new Set(names))
-          ),
+          fc.array(objectNameArb, { minLength: 1, maxLength: 10 }).map(names => {
+            // Ensure unique names (case-insensitive for Windows file system)
+            const uniqueNames = new Map<string, string>();
+            for (const name of names) {
+              const lowerName = name.toLowerCase();
+              if (!uniqueNames.has(lowerName)) {
+                uniqueNames.set(lowerName, name);
+              }
+            }
+            return Array.from(uniqueNames.values());
+          }),
           async (configName, configVersion, catalogNames) => {
             let tempDir: string | null = null;
 
@@ -361,6 +368,24 @@ describe('Metadata Service Property-Based Tests', () => {
             catalogs: fc.array(objectNameArb, { minLength: 1, maxLength: 3 }),
             documents: fc.array(objectNameArb, { minLength: 1, maxLength: 3 }),
             reports: fc.array(objectNameArb, { minLength: 1, maxLength: 3 }),
+          }).map(obj => {
+            // Ensure unique names within each type (case-insensitive for Windows)
+            const makeUnique = (names: string[]) => {
+              const uniqueNames = new Map<string, string>();
+              for (const name of names) {
+                const lowerName = name.toLowerCase();
+                if (!uniqueNames.has(lowerName)) {
+                  uniqueNames.set(lowerName, name);
+                }
+              }
+              return Array.from(uniqueNames.values());
+            };
+            
+            return {
+              catalogs: makeUnique(obj.catalogs),
+              documents: makeUnique(obj.documents),
+              reports: makeUnique(obj.reports),
+            };
           }),
           async (configName, configVersion, objectsByType) => {
             let tempDir: string | null = null;
@@ -430,7 +455,17 @@ describe('Metadata Service Property-Based Tests', () => {
         fc.asyncProperty(
           configNameArb,
           configVersionArb,
-          fc.array(objectNameArb, { minLength: 1, maxLength: 5 }),
+          fc.array(objectNameArb, { minLength: 1, maxLength: 5 }).map(names => {
+            // Ensure unique names (case-insensitive for Windows file system)
+            const uniqueNames = new Map<string, string>();
+            for (const name of names) {
+              const lowerName = name.toLowerCase();
+              if (!uniqueNames.has(lowerName)) {
+                uniqueNames.set(lowerName, name);
+              }
+            }
+            return Array.from(uniqueNames.values());
+          }),
           async (configName, configVersion, objectNames) => {
             let tempDir: string | null = null;
 
@@ -474,7 +509,17 @@ describe('Metadata Service Property-Based Tests', () => {
         fc.asyncProperty(
           configNameArb,
           configVersionArb,
-          fc.array(objectNameArb, { minLength: 1, maxLength: 5 }),
+          fc.array(objectNameArb, { minLength: 1, maxLength: 5 }).map(names => {
+            // Ensure unique names (case-insensitive for Windows file system)
+            const uniqueNames = new Map<string, string>();
+            for (const name of names) {
+              const lowerName = name.toLowerCase();
+              if (!uniqueNames.has(lowerName)) {
+                uniqueNames.set(lowerName, name);
+              }
+            }
+            return Array.from(uniqueNames.values());
+          }),
           async (configName, configVersion, enumNames) => {
             let tempDir: string | null = null;
 
