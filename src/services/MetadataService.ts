@@ -1,8 +1,10 @@
+import * as vscode from 'vscode';
 import { Configuration } from '../models/Configuration';
 import { MetadataObject } from '../models/MetadataObject';
 import { MetadataNode, createMetadataNode, TreeItemCollapsibleState } from '../models/MetadataNode';
 import { MetadataType } from '../types';
 import { ConfigurationParser } from './ConfigurationParser';
+import { FileSystemWatcherService } from './FileSystemWatcherService';
 
 /**
  * Metadata Service
@@ -12,6 +14,9 @@ export class MetadataService {
   private configuration: Configuration | null = null;
   private parser: ConfigurationParser;
   private metadataCache: Map<string, MetadataObject> = new Map();
+  private fileWatcher: FileSystemWatcherService | null = null;
+  private rootPath: string | null = null;
+  private refreshCallback: (() => void) | null = null;
 
   constructor() {
     this.parser = new ConfigurationParser();
@@ -21,11 +26,25 @@ export class MetadataService {
    * Load configuration from root path
    */
   async loadConfiguration(rootPath: string): Promise<void> {
+    this.rootPath = rootPath;
+
     // Parse configuration
     this.configuration = await this.parser.parseConfiguration(rootPath);
 
     // Build cache
     this.buildMetadataCache();
+
+    // Setup file system watcher if not already set up
+    if (!this.fileWatcher) {
+      this.setupFileWatcher();
+    }
+  }
+
+  /**
+   * Set callback to be called when metadata needs to be refreshed
+   */
+  setRefreshCallback(callback: () => void): void {
+    this.refreshCallback = callback;
   }
 
   /**
@@ -316,5 +335,116 @@ export class MetadataService {
     );
 
     return groupNode;
+  }
+
+  /**
+   * Setup file system watcher for configuration files
+   */
+  private setupFileWatcher(): void {
+    if (!this.rootPath) {
+      return;
+    }
+
+    this.fileWatcher = new FileSystemWatcherService();
+
+    // Watch XML files in the configuration directory
+    this.fileWatcher.watch(`${this.rootPath}/**/*.xml`);
+
+    // Register handlers for file events
+    this.fileWatcher.onFileChanged((uri) => {
+      this.handleFileChanged(uri);
+    });
+
+    this.fileWatcher.onFileCreated((uri) => {
+      this.handleFileCreated(uri);
+    });
+
+    this.fileWatcher.onFileDeleted((uri) => {
+      this.handleFileDeleted(uri);
+    });
+  }
+
+  /**
+   * Handle file change event
+   */
+  private async handleFileChanged(_uri: vscode.Uri): Promise<void> {
+    if (!this.rootPath) {
+      return;
+    }
+
+    try {
+      // Reload configuration to reflect changes
+      await this.loadConfigurationSilently(this.rootPath);
+
+      // Trigger refresh callback if set
+      if (this.refreshCallback) {
+        this.refreshCallback();
+      }
+    } catch (error) {
+      console.error('Error handling file change:', error);
+    }
+  }
+
+  /**
+   * Handle file creation event
+   */
+  private async handleFileCreated(_uri: vscode.Uri): Promise<void> {
+    if (!this.rootPath) {
+      return;
+    }
+
+    try {
+      // Reload configuration to include new file
+      await this.loadConfigurationSilently(this.rootPath);
+
+      // Trigger refresh callback if set
+      if (this.refreshCallback) {
+        this.refreshCallback();
+      }
+    } catch (error) {
+      console.error('Error handling file creation:', error);
+    }
+  }
+
+  /**
+   * Handle file deletion event
+   */
+  private async handleFileDeleted(_uri: vscode.Uri): Promise<void> {
+    if (!this.rootPath) {
+      return;
+    }
+
+    try {
+      // Reload configuration to remove deleted file
+      await this.loadConfigurationSilently(this.rootPath);
+
+      // Trigger refresh callback if set
+      if (this.refreshCallback) {
+        this.refreshCallback();
+      }
+    } catch (error) {
+      console.error('Error handling file deletion:', error);
+    }
+  }
+
+  /**
+   * Load configuration without setting up watcher again
+   */
+  private async loadConfigurationSilently(rootPath: string): Promise<void> {
+    // Parse configuration
+    this.configuration = await this.parser.parseConfiguration(rootPath);
+
+    // Build cache
+    this.buildMetadataCache();
+  }
+
+  /**
+   * Dispose resources
+   */
+  dispose(): void {
+    if (this.fileWatcher) {
+      this.fileWatcher.dispose();
+      this.fileWatcher = null;
+    }
   }
 }

@@ -65,7 +65,7 @@
   - **Property 2: Полнота отображения объектов метаданных**
   - **Validates: Requirements 1.3**
 
-- [ ] 5. Реализовать File System Watcher Service
+- [x] 5. Реализовать File System Watcher Service
 
   - Создать FileSystemWatcher класс с методами watch, onFileChanged, onFileCreated, onFileDeleted
   - Интегрировать с VS Code file system watcher API
