@@ -63,9 +63,22 @@ export function toVSCodeIcon(iconPath: { id: string } | string): vscode.ThemeIco
  * Converts MetadataNode to vscode.TreeItem
  */
 export function metadataNodeToTreeItem(node: MetadataNode): vscode.TreeItem {
-  const treeItem = new vscode.TreeItem(node.label, toVSCodeCollapsibleState(node.collapsibleState));
+  // Ensure correct collapsible state based on children
+  let collapsibleState = toVSCodeCollapsibleState(node.collapsibleState);
+  if (node.children && node.children.length > 0) {
+    // Force collapsible state for nodes with children
+    if (node.collapsibleState === TreeItemCollapsibleState.Expanded) {
+      collapsibleState = vscode.TreeItemCollapsibleState.Expanded;
+    } else {
+      collapsibleState = vscode.TreeItemCollapsibleState.Collapsed;
+    }
+  }
+  
+  const treeItem = new vscode.TreeItem(node.label, collapsibleState);
   treeItem.id = node.id;
   treeItem.iconPath = toVSCodeIcon(node.iconPath);
+  treeItem.tooltip = node.label;
+  
   if (node.resourceUri) {
     treeItem.resourceUri = vscode.Uri.file(node.resourceUri.fsPath);
   }
@@ -135,5 +148,14 @@ export class MetadataTreeProvider implements vscode.TreeDataProvider<MetadataNod
 
     // Return children of the element
     return element.children || [];
+  }
+
+  /**
+   * Get parent of a node (optional but helps VS Code understand hierarchy)
+   */
+  getParent(element: MetadataNode): MetadataNode | undefined {
+    // This is optional but can help VS Code better understand the tree structure
+    // For now, we don't track parents, but this could be added if needed
+    return undefined;
   }
 }

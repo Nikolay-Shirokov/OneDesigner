@@ -64,6 +64,7 @@ export function activate(context: vscode.ExtensionContext): void {
   treeView = vscode.window.createTreeView('1cMetadataExplorer', {
     treeDataProvider: treeProvider,
     showCollapseAll: true,
+    canSelectMany: false,
   });
 
   context.subscriptions.push(treeView);
