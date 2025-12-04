@@ -170,8 +170,13 @@ describe('Metadata Service Property-Based Tests', () => {
               // Get metadata tree
               const tree = service.getMetadataTree();
 
-              // Property: Tree should contain "Общие" group node
-              const commonNode = tree.find(node => node.label === 'Общие');
+              // Property: Tree should have root node
+              expect(tree).to.be.an('array').with.lengthOf(1);
+              const rootNode = tree[0];
+              expect(rootNode).to.not.be.undefined;
+
+              // Property: Root node should contain "Общие" group node
+              const commonNode = rootNode.children?.find(node => node.label === 'Общие');
               expect(commonNode).to.not.be.undefined;
 
               // Property: "Общие" node should have children

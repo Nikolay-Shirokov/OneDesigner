@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { MetadataTreeProvider } from './providers/MetadataTreeProvider';
 import { MetadataService } from './services/MetadataService';
 import { MetadataNode } from './models/MetadataNode';
+import { MetadataObject } from './models/MetadataObject';
 
 let metadataService: MetadataService | undefined;
 let treeView: vscode.TreeView<MetadataNode> | undefined;
@@ -31,6 +32,21 @@ export function activate(context: vscode.ExtensionContext): void {
   });
 
   context.subscriptions.push(treeView);
+
+  // Register double-click handler (onDidChangeSelection)
+  const selectionHandler = treeView.onDidChangeSelection(async (event) => {
+    // Only handle single selection with double-click behavior
+    // VS Code doesn't have explicit double-click event, but selection change
+    // can be used to implement default action on selection
+    if (event.selection.length === 1) {
+      const node = event.selection[0];
+      if (metadataService) {
+        await handleDefaultAction(node, metadataService);
+      }
+    }
+  });
+
+  context.subscriptions.push(selectionHandler);
 
   // Register refresh command
   const refreshCommand = vscode.commands.registerCommand('1c-vscode-extension.refreshMetadata', () => {
@@ -211,6 +227,231 @@ async function handleShowProperties(node: MetadataNode, metadataService: Metadat
     `Properties for ${metadataObject.name} (Type: ${metadataObject.type})\n` +
     `Properties palette will be implemented in a future task.`
   );
+}
+
+/**
+ * Handle default action on node selection (double-click behavior)
+ * Implements requirements 4.1, 4.2, 4.3, 4.4, 4.5
+ */
+async function handleDefaultAction(node: MetadataNode, metadataService: MetadataService): Promise<void> {
+  // Check if this is a form node (child node with .form. in ID)
+  if (node.id.includes('.form.')) {
+    // Requirement 4.3: Open form editor for forms
+    await handleDefaultActionForForm(node, metadataService);
+    return;
+  }
+
+  // Check if this is a module node (child node with .module. in ID)
+  if (node.id.includes('.module.')) {
+    // Open the module file directly
+    await handleDefaultActionForModuleNode(node, metadataService);
+    return;
+  }
+
+  const metadataObject = metadataService.getMetadataObject(node.id);
+  
+  // If no metadata object found, this might be a category node - do nothing
+  if (!metadataObject) {
+    return;
+  }
+
+  // Determine the default action based on object type
+  const types = await import('./types');
+  const METADATA_TYPE = types.MetadataType;
+  
+  switch (metadataObject.type) {
+    case METADATA_TYPE.CommonModule:
+      // Requirement 4.1: Open module file for common modules
+      await handleDefaultActionForCommonModule(metadataObject);
+      break;
+    
+    case METADATA_TYPE.Configuration:
+    case METADATA_TYPE.Subsystem:
+    case METADATA_TYPE.Role:
+      // These are structural/configuration objects - show properties
+      await handleShowProperties(node, metadataService);
+      break;
+    
+    case METADATA_TYPE.Catalog:
+    case METADATA_TYPE.Document:
+    case METADATA_TYPE.Report:
+    case METADATA_TYPE.DataProcessor:
+    case METADATA_TYPE.ChartOfCharacteristicTypes:
+    case METADATA_TYPE.ChartOfAccounts:
+    case METADATA_TYPE.ChartOfCalculationTypes:
+    case METADATA_TYPE.InformationRegister:
+    case METADATA_TYPE.AccumulationRegister:
+    case METADATA_TYPE.AccountingRegister:
+    case METADATA_TYPE.CalculationRegister:
+    case METADATA_TYPE.BusinessProcess:
+    case METADATA_TYPE.Task:
+    case METADATA_TYPE.DocumentJournal:
+    case METADATA_TYPE.Enum:
+    case METADATA_TYPE.ExternalDataSource:
+      // Requirement 4.2: Open properties palette for application objects
+      await handleShowProperties(node, metadataService);
+      break;
+    
+    default:
+      // Requirement 4.5: Show dialog for undefined types
+      await handleUndefinedDefaultAction(node, metadataObject, metadataService);
+      break;
+  }
+}
+
+/**
+ * Handle default action for common modules
+ * Requirement 4.1: Open the module file
+ */
+async function handleDefaultActionForCommonModule(metadataObject: MetadataObject): Promise<void> {
+  if (!metadataObject.modules || metadataObject.modules.length === 0) {
+    vscode.window.showInformationMessage(`No module file found for ${metadataObject.name}`);
+    return;
+  }
+
+  // Open the module file
+  const module = metadataObject.modules[0];
+  await openModuleFile(module.filePath);
+}
+
+/**
+ * Handle default action for form nodes
+ * Requirement 4.3: Open form editor
+ */
+async function handleDefaultActionForForm(node: MetadataNode, metadataService: MetadataService): Promise<void> {
+  // Extract parent object ID and form name from node ID
+  // Format: ${obj.id}.form.${form.name}
+  const parts = node.id.split('.form.');
+  if (parts.length !== 2) {
+    vscode.window.showErrorMessage('Invalid form node ID');
+    return;
+  }
+
+  const parentObjectId = parts[0];
+  const formName = parts[1];
+
+  const parentObject = metadataService.getMetadataObject(parentObjectId);
+  if (!parentObject) {
+    vscode.window.showErrorMessage(`Parent object not found: ${parentObjectId}`);
+    return;
+  }
+
+  // Find the form
+  const form = parentObject.forms.find(f => f.name === formName);
+  if (!form) {
+    vscode.window.showErrorMessage(`Form not found: ${formName}`);
+    return;
+  }
+
+  // TODO: Implement form editor opening
+  // For now, show a placeholder message with form file path
+  vscode.window.showInformationMessage(
+    `Form editor for ${formName} will be implemented in a future task.\nForm file: ${form.filePath}`
+  );
+}
+
+/**
+ * Handle default action for module nodes
+ * Opens the module file directly
+ */
+async function handleDefaultActionForModuleNode(node: MetadataNode, metadataService: MetadataService): Promise<void> {
+  // Extract parent object ID and module type from node ID
+  // Format: ${obj.id}.module.${module.type}
+  const parts = node.id.split('.module.');
+  if (parts.length !== 2) {
+    vscode.window.showErrorMessage('Invalid module node ID');
+    return;
+  }
+
+  const parentObjectId = parts[0];
+  const moduleType = parts[1];
+
+  const parentObject = metadataService.getMetadataObject(parentObjectId);
+  if (!parentObject) {
+    vscode.window.showErrorMessage(`Parent object not found: ${parentObjectId}`);
+    return;
+  }
+
+  // Find the module
+  const module = parentObject.modules.find(m => m.type === moduleType);
+  if (!module) {
+    vscode.window.showErrorMessage(`Module not found: ${moduleType}`);
+    return;
+  }
+
+  // Open the module file
+  await openModuleFile(module.filePath);
+}
+
+
+
+/**
+ * Handle default action when type is undefined or unclear
+ * Requirement 4.5: Show dialog with available options
+ */
+async function handleUndefinedDefaultAction(
+  node: MetadataNode,
+  metadataObject: MetadataObject,
+  metadataService: MetadataService
+): Promise<void> {
+  const options: string[] = [];
+  
+  // Build list of available actions
+  if (metadataObject.modules && metadataObject.modules.length > 0) {
+    if (metadataObject.modules.length === 1) {
+      options.push('Open Module');
+    } else {
+      options.push('Open Object Module', 'Open Manager Module', 'Open Form Module');
+    }
+  }
+  
+  if (metadataObject.forms && metadataObject.forms.length > 0) {
+    options.push('Open Form');
+  }
+  
+  options.push('Show Properties');
+  
+  // Show quick pick dialog
+  const selected = await vscode.window.showQuickPick(options, {
+    placeHolder: `Select action for ${metadataObject.name}`,
+  });
+  
+  if (!selected) {
+    return;
+  }
+  
+  // Execute selected action
+  switch (selected) {
+    case 'Open Module':
+      await handleOpenModule(node, metadataService);
+      break;
+    case 'Open Object Module':
+      await handleOpenSpecificModule(node, metadataService, 'ObjectModule');
+      break;
+    case 'Open Manager Module':
+      await handleOpenSpecificModule(node, metadataService, 'ManagerModule');
+      break;
+    case 'Open Form Module':
+      await handleOpenSpecificModule(node, metadataService, 'FormModule');
+      break;
+    case 'Open Form':
+      // For forms in the quick pick, we need to construct a form node
+      if (metadataObject.forms && metadataObject.forms.length > 0) {
+        const form = metadataObject.forms[0];
+        const formNode: MetadataNode = {
+          id: `${metadataObject.id}.form.${form.name}`,
+          label: form.name,
+          type: metadataObject.type,
+          iconPath: { id: 'window' },
+          collapsibleState: 0,
+        };
+        await handleDefaultActionForForm(formNode, metadataService);
+      }
+      break;
+    case 'Show Properties':
+      await handleShowProperties(node, metadataService);
+      break;
+  }
 }
 
 /**
