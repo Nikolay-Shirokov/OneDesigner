@@ -431,11 +431,65 @@ export class ConfigurationParser {
           const props = obj.Properties as Record<string, unknown>;
           
           for (const [key, value] of Object.entries(props)) {
-            metadataObject.properties.set(key, value);
+            // Extract readable value from complex structures
+            const extractedValue = this.extractPropertyValue(value);
+            metadataObject.properties.set(key, extractedValue);
           }
         }
       }
     }
+  }
+
+  /**
+   * Extract readable value from property
+   * Handles complex structures like Synonym with v8:item/v8:content
+   */
+  private extractPropertyValue(value: unknown): unknown {
+    // Handle null/undefined
+    if (value === null || value === undefined) {
+      return value;
+    }
+
+    // Handle primitive types
+    if (typeof value !== 'object') {
+      return value;
+    }
+
+    // Handle arrays
+    if (Array.isArray(value)) {
+      return value;
+    }
+
+    const obj = value as Record<string, unknown>;
+
+    // Check for v8:item structure (multilingual properties like Synonym)
+    if (obj['v8:item']) {
+      const items = Array.isArray(obj['v8:item']) ? obj['v8:item'] : [obj['v8:item']];
+      
+      // Try to find Russian language content first
+      for (const item of items) {
+        const itemObj = item as Record<string, unknown>;
+        if (itemObj['v8:lang'] === 'ru' && itemObj['v8:content']) {
+          return itemObj['v8:content'];
+        }
+      }
+      
+      // If no Russian, return first available content
+      if (items.length > 0) {
+        const firstItem = items[0] as Record<string, unknown>;
+        if (firstItem['v8:content']) {
+          return firstItem['v8:content'];
+        }
+      }
+    }
+
+    // Check for #text node (simple text content)
+    if (obj['#text']) {
+      return obj['#text'];
+    }
+
+    // Return as-is for other complex objects
+    return value;
   }
 
   /**
