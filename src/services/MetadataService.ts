@@ -396,7 +396,7 @@ export class MetadataService {
       label,
       groupType,
       TreeItemCollapsibleState.Collapsed,
-      { id: 'folder' }
+      { id: this.getIconIdForType(groupType) }
     );
 
     groupNode.children = objects.map(obj => {
