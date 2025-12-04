@@ -215,6 +215,7 @@ async function openModuleFile(filePath: string): Promise<void> {
     const uri = vscode.Uri.file(filePath);
     const document = await vscode.workspace.openTextDocument(uri);
     await vscode.window.showTextDocument(document, {
+      viewColumn: vscode.ViewColumn.One,
       preview: false,
       preserveFocus: false,
     });
