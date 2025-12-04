@@ -483,9 +483,22 @@ export class ConfigurationParser {
       }
     }
 
+    // Check for xr:Field structure (array of field references like InputByString)
+    if (obj['xr:Field']) {
+      const fields = Array.isArray(obj['xr:Field']) ? obj['xr:Field'] : [obj['xr:Field']];
+      // Return as comma-separated string for display
+      return fields.join(', ');
+    }
+
     // Check for #text node (simple text content)
     if (obj['#text']) {
       return obj['#text'];
+    }
+
+    // Check if object has only one key and it's a simple value
+    const keys = Object.keys(obj);
+    if (keys.length === 1 && typeof obj[keys[0]] === 'string') {
+      return obj[keys[0]];
     }
 
     // Return as-is for other complex objects
