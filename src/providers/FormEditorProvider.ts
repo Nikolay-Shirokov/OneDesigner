@@ -115,12 +115,44 @@ export class FormEditorProvider implements vscode.CustomTextEditorProvider {
    * Update webview with form data
    */
   private updateWebview(webview: vscode.Webview, form: FormDefinition): void {
+    // Remove circular references (parent) before sending to webview
+    const serializableForm = this.removeCircularReferences(form);
+    
     const message: ExtensionMessage = {
       type: MessageType.updateForm,
-      form,
+      form: serializableForm,
     };
 
     webview.postMessage(message);
+  }
+
+  /**
+   * Remove circular references from form definition
+   * Removes parent references to avoid JSON serialization errors
+   */
+  private removeCircularReferences(form: FormDefinition): FormDefinition {
+    const cleanElements = (elements: FormElement[]): FormElement[] => {
+      return elements.map(element => {
+        const cleanElement: FormElement = {
+          id: element.id,
+          name: element.name,
+          type: element.type,
+          properties: element.properties,
+          children: element.children.length > 0 ? cleanElements(element.children) : [],
+          parent: null, // Remove parent reference
+        };
+        return cleanElement;
+      });
+    };
+
+    return {
+      id: form.id,
+      name: form.name,
+      elements: cleanElements(form.elements),
+      attributes: form.attributes,
+      commands: form.commands,
+      filePath: form.filePath,
+    };
   }
 
   /**

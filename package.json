@@ -63,7 +63,7 @@
         "displayName": "1C Form Editor",
         "selector": [
           {
-            "filenamePattern": "**/Forms/*/Form.xml"
+            "filenamePattern": "**/Forms/*/Ext/Form.xml"
           }
         ],
         "priority": "default"
