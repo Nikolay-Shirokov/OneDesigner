@@ -130,7 +130,7 @@
 
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 11. Реализовать Properties Palette Provider
+- [x] 11. Реализовать Properties Palette Provider
 
   - Создать PropertiesPaletteProvider класс с webview
   - Создать React компонент для отображения свойств с группировкой по категориям
@@ -140,17 +140,17 @@
   - Реализовать сохранение изменений в файлы конфигурации
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5_
 
-- [ ] 11.1 Написать property тест для синхронизации палитры
+- [x] 11.1 Написать property тест для синхронизации палитры
 
   - **Property 4: Синхронизация палитры свойств с выбором**
   - **Validates: Requirements 3.2**
 
-- [ ] 11.2 Написать property тест для группировки свойств
+- [x] 11.2 Написать property тест для группировки свойств
 
   - **Property 5: Группировка свойств по категориям**
   - **Validates: Requirements 3.3**
 
-- [ ] 11.3 Написать property тест для сохранения изменений
+- [x] 11.3 Написать property тест для сохранения изменений
 
   - **Property 6: Сохранение изменений свойств**
   - **Validates: Requirements 3.4**

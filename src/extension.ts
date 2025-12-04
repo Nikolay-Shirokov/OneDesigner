@@ -1,11 +1,15 @@
 import * as vscode from 'vscode';
 import { MetadataTreeProvider } from './providers/MetadataTreeProvider';
+import { PropertiesPaletteProvider } from './providers/PropertiesPaletteProvider';
 import { MetadataService } from './services/MetadataService';
+import { ValidationService } from './services/ValidationService';
+import { ConfigurationParser } from './services/ConfigurationParser';
 import { MetadataNode } from './models/MetadataNode';
 import { MetadataObject } from './models/MetadataObject';
 
 let metadataService: MetadataService | undefined;
 let treeView: vscode.TreeView<MetadataNode> | undefined;
+let propertiesPalette: PropertiesPaletteProvider | undefined;
 
 /**
  * Extension activation function
@@ -16,6 +20,15 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // Initialize services
   metadataService = new MetadataService();
+  const validationService = new ValidationService();
+  const configurationParser = new ConfigurationParser();
+  
+  // Initialize properties palette provider
+  propertiesPalette = new PropertiesPaletteProvider(
+    context.extensionUri,
+    validationService,
+    configurationParser
+  );
 
   // Create tree provider
   const treeProvider = new MetadataTreeProvider(metadataService);
@@ -221,12 +234,12 @@ async function handleShowProperties(node: MetadataNode, metadataService: Metadat
     return;
   }
 
-  // TODO: Implement properties palette
-  // For now, show a placeholder message
-  vscode.window.showInformationMessage(
-    `Properties for ${metadataObject.name} (Type: ${metadataObject.type})\n` +
-    `Properties palette will be implemented in a future task.`
-  );
+  // Show properties palette
+  if (propertiesPalette) {
+    propertiesPalette.show(metadataObject);
+  } else {
+    vscode.window.showErrorMessage('Properties palette not initialized');
+  }
 }
 
 /**
@@ -470,5 +483,10 @@ export function deactivate(): void {
   if (treeView) {
     treeView.dispose();
     treeView = undefined;
+  }
+
+  if (propertiesPalette) {
+    propertiesPalette.hide();
+    propertiesPalette = undefined;
   }
 }

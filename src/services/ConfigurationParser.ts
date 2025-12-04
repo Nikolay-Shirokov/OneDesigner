@@ -697,4 +697,77 @@ export class ConfigurationParser {
     const fileName = path.basename(filePath, path.extname(filePath));
     return `Module.${fileName}`;
   }
+
+  /**
+   * Save metadata object changes to file
+   */
+  async saveMetadataObject(metadataObject: MetadataObject): Promise<void> {
+    const context: ParsingContext = { filePath: metadataObject.filePath };
+
+    try {
+      if (!fs.existsSync(metadataObject.filePath)) {
+        throw new ParsingError(`File not found: ${metadataObject.filePath}`, context);
+      }
+
+      // Read current file content
+      const content = await this.readFileWithEncoding(metadataObject.filePath);
+      const data = this.xmlParser.parse(content);
+
+      // Update properties in parsed data
+      const mdObject = data.MetaDataObject as Record<string, unknown> | undefined;
+      
+      if (mdObject) {
+        const keys = Object.keys(mdObject);
+        
+        if (keys.length > 0) {
+          const firstKey = keys[0];
+          const obj = mdObject[firstKey] as Record<string, unknown> | undefined;
+          
+          if (obj) {
+            if (!obj.Properties) {
+              obj.Properties = {};
+            }
+            
+            const props = obj.Properties as Record<string, unknown>;
+            
+            // Update properties from metadata object
+            metadataObject.properties.forEach((value, key) => {
+              props[key] = value;
+            });
+          }
+        }
+      }
+
+      // Convert back to XML
+      const { XMLBuilder } = await import('fast-xml-parser');
+      const builder = new XMLBuilder({
+        ignoreAttributes: false,
+        attributeNamePrefix: '@_',
+        textNodeName: '#text',
+        format: true,
+        indentBy: '  ',
+      });
+
+      const xmlContent = builder.build(data);
+
+      // Write to file
+      await new Promise<void>((resolve, reject) => {
+        fs.writeFile(metadataObject.filePath, xmlContent, 'utf8', (err) => {
+          if (err) {
+            reject(err);
+          } else {
+            resolve();
+          }
+        });
+      });
+    } catch (error) {
+      if (error instanceof ParsingError) {
+        throw error;
+      }
+      throw new ParsingError(
+        `Failed to save metadata object: ${error instanceof Error ? error.message : String(error)}`,
+        context
+      );
+    }
+  }
 }
