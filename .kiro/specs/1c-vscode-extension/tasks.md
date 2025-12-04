@@ -126,7 +126,7 @@
   - Реализовать диалог выбора для неопределенных типов
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5_
 
-- [-] 10. Checkpoint - Убедиться, что все тесты проходят
+- [x] 10. Checkpoint - Убедиться, что все тесты проходят
 
   - Ensure all tests pass, ask the user if questions arise.
 

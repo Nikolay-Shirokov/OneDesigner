@@ -166,7 +166,9 @@ describe('Context Menu Property-Based Tests', () => {
               const tree = service.getMetadataTree();
 
               // Find catalogs node
-              const catalogsNode = tree.find(node => node.label === 'Справочники');
+              // getMetadataTree() returns [rootNode], search in rootNode.children
+              const rootNode = tree[0];
+              const catalogsNode = (rootNode.children || []).find(node => node.label === 'Справочники');
               expect(catalogsNode).to.not.be.undefined;
 
               // Property: For any object with single module, contextValue should be "metadataObject"
@@ -241,7 +243,9 @@ describe('Context Menu Property-Based Tests', () => {
               const tree = service.getMetadataTree();
 
               // Find documents node
-              const documentsNode = tree.find(node => node.label === 'Документы');
+              // getMetadataTree() returns [rootNode], search in rootNode.children
+              const rootNode = tree[0];
+              const documentsNode = (rootNode.children || []).find(node => node.label === 'Документы');
               expect(documentsNode).to.not.be.undefined;
 
               // Property: For any object with multiple modules, contextValue should be "metadataObjectMultiModule"
@@ -302,7 +306,9 @@ describe('Context Menu Property-Based Tests', () => {
               const tree = service.getMetadataTree();
 
               // Find enums node
-              const enumsNode = tree.find(node => node.label === 'Перечисления');
+              // getMetadataTree() returns [rootNode], search in rootNode.children
+              const rootNode = tree[0];
+              const enumsNode = (rootNode.children || []).find(node => node.label === 'Перечисления');
               expect(enumsNode).to.not.be.undefined;
 
               // Property: For any object without modules, contextValue should be "metadataObjectNoModule"
@@ -405,22 +411,25 @@ describe('Context Menu Property-Based Tests', () => {
               // Get metadata tree
               const tree = service.getMetadataTree();
 
+              // getMetadataTree() returns [rootNode], search in rootNode.children
+              const rootNode = tree[0];
+
               // Property: Single module object should have "metadataObject" context
-              const catalogsNode = tree.find(node => node.label === 'Справочники');
+              const catalogsNode = (rootNode.children || []).find(node => node.label === 'Справочники');
               const singleModuleNode = catalogsNode?.children?.find(
                 child => child.label === objects.singleModule.name
               );
               expect(singleModuleNode?.contextValue).to.equal('metadataObject');
 
               // Property: Multi module object should have "metadataObjectMultiModule" context
-              const documentsNode = tree.find(node => node.label === 'Документы');
+              const documentsNode = (rootNode.children || []).find(node => node.label === 'Документы');
               const multiModuleNode = documentsNode?.children?.find(
                 child => child.label === objects.multiModule.name
               );
               expect(multiModuleNode?.contextValue).to.equal('metadataObjectMultiModule');
 
               // Property: No module object should have "metadataObjectNoModule" context
-              const enumsNode = tree.find(node => node.label === 'Перечисления');
+              const enumsNode = (rootNode.children || []).find(node => node.label === 'Перечисления');
               const noModuleNode = enumsNode?.children?.find(
                 child => child.label === objects.noModule
               );

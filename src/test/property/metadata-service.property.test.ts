@@ -229,7 +229,7 @@ describe('Metadata Service Property-Based Tests', () => {
               const tree = service.getMetadataTree();
 
               // Property: Tree should have separate nodes for Catalogs and Documents
-              // Need to search in all nodes and their children
+              // getMetadataTree() returns [rootNode], so we need to search in rootNode.children
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
               const findNodeByLabel = (nodes: any[], label: string): any => {
                 for (const node of nodes) {
@@ -246,8 +246,10 @@ describe('Metadata Service Property-Based Tests', () => {
                 return undefined;
               };
 
-              const catalogsNode = findNodeByLabel(tree, 'Справочники');
-              const documentsNode = findNodeByLabel(tree, 'Документы');
+              // Start search from root node's children
+              const rootNode = tree[0];
+              const catalogsNode = findNodeByLabel(rootNode.children || [], 'Справочники');
+              const documentsNode = findNodeByLabel(rootNode.children || [], 'Документы');
 
               expect(catalogsNode).to.not.be.undefined;
               expect(documentsNode).to.not.be.undefined;
@@ -302,7 +304,9 @@ describe('Metadata Service Property-Based Tests', () => {
               const tree = service.getMetadataTree();
 
               // Property: Reports group node should exist
-              const reportsNode = tree.find(node => node.label === 'Отчеты');
+              // getMetadataTree() returns [rootNode], search in rootNode.children
+              const rootNode = tree[0];
+              const reportsNode = (rootNode.children || []).find(node => node.label === 'Отчеты');
               expect(reportsNode).to.not.be.undefined;
 
               // Property: All report objects should be children of reports node
@@ -366,7 +370,9 @@ describe('Metadata Service Property-Based Tests', () => {
               const tree = service.getMetadataTree();
 
               // Property: All catalog objects should be displayed
-              const catalogsNode = tree.find(node => node.label === 'Справочники');
+              // getMetadataTree() returns [rootNode], search in rootNode.children
+              const rootNode = tree[0];
+              const catalogsNode = (rootNode.children || []).find(node => node.label === 'Справочники');
               expect(catalogsNode).to.not.be.undefined;
 
               // Property: Number of children should match number of created objects
@@ -450,9 +456,11 @@ describe('Metadata Service Property-Based Tests', () => {
               const tree = service.getMetadataTree();
 
               // Property: All types should be represented
-              const catalogsNode = tree.find(node => node.label === 'Справочники');
-              const documentsNode = tree.find(node => node.label === 'Документы');
-              const reportsNode = tree.find(node => node.label === 'Отчеты');
+              // getMetadataTree() returns [rootNode], search in rootNode.children
+              const rootNode = tree[0];
+              const catalogsNode = (rootNode.children || []).find(node => node.label === 'Справочники');
+              const documentsNode = (rootNode.children || []).find(node => node.label === 'Документы');
+              const reportsNode = (rootNode.children || []).find(node => node.label === 'Отчеты');
 
               expect(catalogsNode?.children?.length).to.equal(objectsByType.catalogs.length);
               expect(documentsNode?.children?.length).to.equal(objectsByType.documents.length);
@@ -571,7 +579,9 @@ describe('Metadata Service Property-Based Tests', () => {
               const tree = service.getMetadataTree();
 
               // Property: All enums found in file system should be displayed
-              const enumsNode = tree.find(node => node.label === 'Перечисления');
+              // getMetadataTree() returns [rootNode], search in rootNode.children
+              const rootNode = tree[0];
+              const enumsNode = (rootNode.children || []).find(node => node.label === 'Перечисления');
               expect(enumsNode).to.not.be.undefined;
 
               // Property: Each enum file should result in a tree node
