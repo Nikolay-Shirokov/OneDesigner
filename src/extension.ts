@@ -379,10 +379,10 @@ async function handleDefaultActionForForm(node: MetadataNode, metadataService: M
     return;
   }
 
-  // Open form in form editor
+  // Open form in form editor in the main editor column
   try {
     const uri = vscode.Uri.file(form.filePath);
-    await vscode.commands.executeCommand('vscode.openWith', uri, '1c-vscode-extension.formEditor');
+    await vscode.commands.executeCommand('vscode.openWith', uri, '1c-vscode-extension.formEditor', vscode.ViewColumn.One);
   } catch (error) {
     vscode.window.showErrorMessage(
       `Failed to open form editor: ${error instanceof Error ? error.message : String(error)}`

@@ -561,7 +561,13 @@ export class ConfigurationParser {
           const stat = fs.statSync(formPath);
           
           if (stat.isDirectory()) {
-            const formXml = path.join(formPath, 'Form.xml');
+            // Try Form.xml in Ext subdirectory first (standard 1C structure)
+            let formXml = path.join(formPath, 'Ext', 'Form.xml');
+            
+            // Fallback to Form.xml directly in form directory
+            if (!fs.existsSync(formXml)) {
+              formXml = path.join(formPath, 'Form.xml');
+            }
             
             if (fs.existsSync(formXml)) {
               metadataObject.forms.push({

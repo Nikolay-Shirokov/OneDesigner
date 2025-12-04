@@ -426,30 +426,50 @@ export class MetadataService {
       if (hasChildren) {
         node.children = [];
         
-        // Add forms
-        if (obj.forms && obj.forms.length > 0) {
-          for (const form of obj.forms) {
-            node.children.push(createMetadataNode(
-              `${obj.id}.form.${form.name}`,
-              form.name,
-              obj.type,
-              TreeItemCollapsibleState.None,
-              { id: 'window' }
-            ));
-          }
-        }
-
-        // Add modules
+        // Add modules group if there are modules
         if (obj.modules && obj.modules.length > 0) {
-          for (const module of obj.modules) {
-            node.children.push(createMetadataNode(
+          const modulesGroupNode = createMetadataNode(
+            `${obj.id}.modules`,
+            'Модули',
+            obj.type,
+            TreeItemCollapsibleState.Collapsed,
+            { id: 'folder' }
+          );
+          
+          modulesGroupNode.children = obj.modules.map(module => 
+            createMetadataNode(
               `${obj.id}.module.${module.type}`,
               this.getModuleLabel(module.type),
               obj.type,
               TreeItemCollapsibleState.None,
               { id: 'file-code' }
-            ));
-          }
+            )
+          );
+          
+          node.children.push(modulesGroupNode);
+        }
+        
+        // Add forms group if there are forms
+        if (obj.forms && obj.forms.length > 0) {
+          const formsGroupNode = createMetadataNode(
+            `${obj.id}.forms`,
+            'Формы',
+            obj.type,
+            TreeItemCollapsibleState.Collapsed,
+            { id: 'folder' }
+          );
+          
+          formsGroupNode.children = obj.forms.map(form => 
+            createMetadataNode(
+              `${obj.id}.form.${form.name}`,
+              form.name,
+              obj.type,
+              TreeItemCollapsibleState.None,
+              { id: 'window' }
+            )
+          );
+          
+          node.children.push(formsGroupNode);
         }
       }
 
