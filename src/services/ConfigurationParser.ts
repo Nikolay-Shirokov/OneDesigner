@@ -611,38 +611,115 @@ export class ConfigurationParser {
 
     if (!childItems) {return elements;}
 
-    // Handle both array and single object
-    const items = Array.isArray(childItems) ? childItems : [childItems];
+    // childItems can be an object with element type as keys, or an array
+    // When it's an object, keys are element types (Group, Field, Button, etc.)
+    if (typeof childItems === 'object' && !Array.isArray(childItems)) {
+      const childObj = childItems as Record<string, unknown>;
+      
+      // Iterate through each element type
+      for (const [tagName, tagValue] of Object.entries(childObj)) {
+        if (!tagValue) {continue;}
+        
+        // tagValue can be an array of elements or a single element
+        const items = Array.isArray(tagValue) ? tagValue : [tagValue];
+        
+        for (const item of items) {
+          if (!item) {continue;}
+          
+          const itemObj = item as Record<string, unknown>;
+          
+          // Use tag name to determine element type
+          const elementType = this.mapTagNameToElementType(tagName);
+          const elementName = (itemObj['@_name'] || itemObj.name || 'Unnamed') as string;
+          const elementId = `${elementName}_${Date.now()}_${Math.random()}`;
 
-    for (const item of items) {
-      if (!item) {continue;}
+          const element = createFormElement(elementId, elementType, elementName, parent);
 
-      const itemObj = item as Record<string, unknown>;
+          // Parse properties
+          const props = itemObj.Properties as Record<string, unknown> | undefined;
+          if (props) {
+            for (const [key, value] of Object.entries(props)) {
+              element.properties.set(key, value);
+            }
+          }
 
-      // Determine element type
-      const elementType = this.determineFormElementType(itemObj);
-      const elementName = (itemObj['@_name'] || itemObj.name || 'Unnamed') as string;
-      const elementId = `${elementName}_${Date.now()}_${Math.random()}`;
+          // Parse child elements recursively
+          if (itemObj.ChildItems) {
+            element.children = this.parseFormElements(itemObj.ChildItems, element);
+          }
 
-      const element = createFormElement(elementId, elementType, elementName, parent);
-
-      // Parse properties
-      const props = itemObj.Properties as Record<string, unknown> | undefined;
-      if (props) {
-        for (const [key, value] of Object.entries(props)) {
-          element.properties.set(key, value);
+          elements.push(element);
         }
       }
+    } else {
+      // Handle array format (legacy or alternative format)
+      const items = Array.isArray(childItems) ? childItems : [childItems];
 
-      // Parse child elements recursively
-      if (itemObj.ChildItems) {
-        element.children = this.parseFormElements(itemObj.ChildItems, element);
+      for (const item of items) {
+        if (!item) {continue;}
+
+        const itemObj = item as Record<string, unknown>;
+
+        // Determine element type from @_type attribute
+        const elementType = this.determineFormElementType(itemObj);
+        const elementName = (itemObj['@_name'] || itemObj.name || 'Unnamed') as string;
+        const elementId = `${elementName}_${Date.now()}_${Math.random()}`;
+
+        const element = createFormElement(elementId, elementType, elementName, parent);
+
+        // Parse properties
+        const props = itemObj.Properties as Record<string, unknown> | undefined;
+        if (props) {
+          for (const [key, value] of Object.entries(props)) {
+            element.properties.set(key, value);
+          }
+        }
+
+        // Parse child elements recursively
+        if (itemObj.ChildItems) {
+          element.children = this.parseFormElements(itemObj.ChildItems, element);
+        }
+
+        elements.push(element);
       }
-
-      elements.push(element);
     }
 
     return elements;
+  }
+
+  /**
+   * Map XML tag name to FormElementType
+   */
+  private mapTagNameToElementType(tagName: string): FormElementType {
+    // Map common 1C form element tag names to our enum
+    switch (tagName) {
+      case 'Group':
+      case 'UsualGroup':
+      case 'CommandBar':
+        return FormElementType.Group;
+      case 'Field':
+      case 'InputField':
+      case 'LabelField':
+        return FormElementType.Field;
+      case 'Button':
+      case 'CommandBarButton':
+        return FormElementType.Button;
+      case 'Table':
+      case 'SpreadSheetDocumentField':
+        return FormElementType.Table;
+      case 'Label':
+      case 'LabelDecoration':
+        return FormElementType.Label;
+      case 'Picture':
+      case 'PictureDecoration':
+        return FormElementType.Picture;
+      case 'Chart':
+      case 'ChartField':
+        return FormElementType.Chart;
+      default:
+        // Default to Group for unknown types
+        return FormElementType.Group;
+    }
   }
 
   /**

@@ -57,6 +57,18 @@
         "title": "Свойства"
       }
     ],
+    "customEditors": [
+      {
+        "viewType": "1c-vscode-extension.formEditor",
+        "displayName": "1C Form Editor",
+        "selector": [
+          {
+            "filenamePattern": "**/Forms/*/Form.xml"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
     "views": {
       "explorer": [
         {

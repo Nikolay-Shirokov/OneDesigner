@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { MetadataTreeProvider } from './providers/MetadataTreeProvider';
 import { PropertiesPaletteProvider } from './providers/PropertiesPaletteProvider';
+import { FormEditorProvider } from './providers/FormEditorProvider';
 import { MetadataService } from './services/MetadataService';
 import { ValidationService } from './services/ValidationService';
 import { ConfigurationParser } from './services/ConfigurationParser';
@@ -10,6 +11,7 @@ import { MetadataObject } from './models/MetadataObject';
 let metadataService: MetadataService | undefined;
 let treeView: vscode.TreeView<MetadataNode> | undefined;
 let propertiesPalette: PropertiesPaletteProvider | undefined;
+let formEditorProvider: FormEditorProvider | undefined;
 
 /**
  * Extension activation function
@@ -29,6 +31,26 @@ export function activate(context: vscode.ExtensionContext): void {
     validationService,
     configurationParser
   );
+
+  // Initialize form editor provider
+  formEditorProvider = new FormEditorProvider(
+    context.extensionUri,
+    configurationParser,
+    propertiesPalette
+  );
+
+  // Register form editor provider
+  const formEditorRegistration = vscode.window.registerCustomEditorProvider(
+    '1c-vscode-extension.formEditor',
+    formEditorProvider,
+    {
+      webviewOptions: {
+        retainContextWhenHidden: true,
+      },
+    }
+  );
+
+  context.subscriptions.push(formEditorRegistration);
 
   // Create tree provider
   const treeProvider = new MetadataTreeProvider(metadataService);
@@ -357,11 +379,15 @@ async function handleDefaultActionForForm(node: MetadataNode, metadataService: M
     return;
   }
 
-  // TODO: Implement form editor opening
-  // For now, show a placeholder message with form file path
-  vscode.window.showInformationMessage(
-    `Form editor for ${formName} will be implemented in a future task.\nForm file: ${form.filePath}`
-  );
+  // Open form in form editor
+  try {
+    const uri = vscode.Uri.file(form.filePath);
+    await vscode.commands.executeCommand('vscode.openWith', uri, '1c-vscode-extension.formEditor');
+  } catch (error) {
+    vscode.window.showErrorMessage(
+      `Failed to open form editor: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
 }
 
 /**
@@ -489,5 +515,9 @@ export function deactivate(): void {
   if (propertiesPalette) {
     propertiesPalette.hide();
     propertiesPalette = undefined;
+  }
+
+  if (formEditorProvider) {
+    formEditorProvider = undefined;
   }
 }
