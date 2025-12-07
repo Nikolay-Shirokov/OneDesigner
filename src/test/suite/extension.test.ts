@@ -6,11 +6,11 @@ suite('Extension Test Suite', () => {
   vscode.window.showInformationMessage('Start all tests.');
 
   test('Extension should be present', () => {
-    assert.ok(vscode.extensions.getExtension('1c-tools.1c-vscode-extension'));
+    assert.ok(vscode.extensions.getExtension('nikolay-shirokov.onedesigner'));
   });
 
   test('Extension should activate', async () => {
-    const ext = vscode.extensions.getExtension('1c-tools.1c-vscode-extension');
+    const ext = vscode.extensions.getExtension('nikolay-shirokov.onedesigner');
     await ext?.activate();
     assert.ok(ext?.isActive);
   });

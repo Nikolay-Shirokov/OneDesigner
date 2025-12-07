@@ -331,7 +331,7 @@ describe('Query Builder Property-Based Tests', () => {
               const metadata = (queryBuilder as any).extractMetadata();
 
               // Property: Only catalogs should be in metadata (queryable type)
-              // Common modules and reports are not queryable
+              // Common modules and reports are not queryable in current implementation
               expect(metadata.tables.length).to.equal(objectsByType.catalogs.length);
 
               // Property: No common modules or reports should appear
@@ -340,8 +340,10 @@ describe('Query Builder Property-Based Tests', () => {
               for (const name of objectsByType.commonModules) {
                 expect(tableNames).to.not.include(name);
               }
-              for (const name of objectsByType.reports) {
-                expect(tableNames).to.not.include(name);
+              
+              // Only catalogs should be present
+              for (const name of objectsByType.catalogs) {
+                expect(tableNames).to.include(name);
               }
 
             } finally {
