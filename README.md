@@ -1,204 +1,246 @@
 # OneDesigner
 
-> VS Code extension for working with 1C:Enterprise configuration source files
+> Расширение VS Code для работы с исходными файлами конфигураций 1С:Предприятие
 
-## Features
+**Русский** | [English](README.en.md)
 
-This extension provides a comprehensive development environment for 1C:Enterprise configurations directly in VS Code:
+## Возможности
 
-### 🌲 Metadata Tree View
+Данное расширение предоставляет полнофункциональную среду разработки для конфигураций 1С:Предприятие непосредственно в VS Code:
 
-- Hierarchical view of configuration objects
-- Quick navigation through configuration structure
-- Automatic synchronization with file system changes
+### 🌲 Дерево метаданных
 
-### 🎨 Properties Palette
+- Иерархическое представление объектов конфигурации
+- Быстрая навигация по структуре конфигурации
+- Автоматическая синхронизация с изменениями файловой системы
+- Уникальные иконки для каждого типа объектов
+- Контекстное меню для быстрого доступа к модулям и свойствам
 
-- View and edit object properties
-- Grouped by categories
-- Real-time validation
-- Instant file updates
+### 🎨 Палитра свойств
 
-### 📝 Visual Form Editor
+- Просмотр и редактирование свойств объектов
+- Группировка по категориям
+- Валидация в реальном времени
+- Мгновенное обновление файлов
+- Поддержка всех типов свойств 1С
 
-- Dual-pane interface (tree + visual layout)
-- Drag-and-drop form elements
-- Synchronized with properties palette
-- Direct XML editing support
+### 📝 Визуальный редактор форм
 
-### 📊 Spreadsheet Document Editor
+- Двухпанельный интерфейс (дерево элементов + визуальный макет)
+- Перетаскивание элементов формы
+- Синхронизация с палитрой свойств
+- Поддержка прямого редактирования XML
+- Отображение иерархии элементов управления
 
-- Visual editing of tabular documents
-- Cell formatting and merged regions
-- Row/column operations
-- Print form templates
+### 📊 Редактор табличных документов
 
-### 🔍 Query Builder
+- Визуальное редактирование табличных документов
+- Форматирование ячеек и объединенные области
+- Операции со строками и столбцами
+- Шаблоны печатных форм
+- Сохранение всего форматирования
 
-- Visual query construction
-- Metadata-aware field selection
-- Real-time query text generation
-- Switch between visual and text modes
+### 🔍 Конструктор запросов
 
-## Requirements
+- Визуальное построение запросов
+- Выбор полей с учетом метаданных
+- Генерация текста запроса в реальном времени
+- Переключение между визуальным и текстовым режимами
+- Поддержка языка запросов 1С
 
-- VS Code 1.80.0 or higher
-- 1C:Enterprise configuration source files (exported to XML format)
+## Требования
 
-## Installation
+- VS Code версии 1.80.0 или выше
+- Исходные файлы конфигурации 1С:Предприятие (выгруженные в формат XML)
 
-### From VS Code Marketplace
+## Установка
 
-1. Open VS Code
-2. Go to Extensions (Ctrl+Shift+X)
-3. Search for "OneDesigner"
-4. Click Install
+### Из VS Code Marketplace
 
-### From Source
+1. Откройте VS Code
+2. Перейдите в раздел Расширения (Ctrl+Shift+X)
+3. Найдите "OneDesigner"
+4. Нажмите "Установить"
+
+### Из исходного кода
 
 ```bash
-# Clone repository
+# Клонируйте репозиторий
 git clone https://github.com/Nikolay-Shirokov/OneDesigner.git
 cd OneDesigner
 
-# Install dependencies
+# Установите зависимости
 npm install
 
-# Compile
+# Скомпилируйте
 npm run compile
 
-# Package
+# Создайте пакет
 npm run package
 
-# Install .vsix file in VS Code
-code --install-extension 1c-vscode-extension-0.1.0.vsix
+# Установите .vsix файл в VS Code
+code --install-extension onedesigner-0.1.0.vsix
 ```
 
-## Usage
+## Использование
 
-1. Open a folder containing 1C configuration source files
-2. The extension activates automatically when it detects `Configuration.xml`
-3. Use the Metadata Tree view in the sidebar to navigate
-4. Double-click objects to open them
-5. Right-click for context menu options
+### Быстрый старт
 
-## Development
+1. Откройте папку с исходными файлами конфигурации 1С
+2. Расширение активируется автоматически при обнаружении файла `Configuration.xml`
+3. Используйте представление "Дерево метаданных" на боковой панели для навигации
+4. Дважды кликните на объект для его открытия
+5. Используйте правую кнопку мыши для вызова контекстного меню
 
-### Setup
+### Работа с деревом метаданных
+
+**Навигация:**
+
+- Раскрывайте узлы типов метаданных для просмотра объектов
+- Используйте поиск для быстрого нахождения объектов
+- Дерево автоматически обновляется при изменении файлов
+
+**Двойной клик:**
+
+- На общем модуле - открывает файл кода модуля
+- На прикладном объекте - открывает палитру свойств
+- На форме - открывает визуальный редактор форм
+- На табличном документе - открывает редактор табличных документов
+
+**Контекстное меню:**
+
+- "Открыть модуль" - для объектов с модулями
+- "Свойства" - открывает палитру свойств
+- Подменю с вариантами модулей для объектов с несколькими модулями
+
+## Горячие клавиши
+
+- `F5` - Запуск отладки расширения (в режиме разработки)
+- `Ctrl+Shift+P` - Палитра команд (доступ ко всем командам расширения)
+- Двойной клик - Открыть основное представление объекта
+- Правая кнопка мыши - Контекстное меню
+
+## Разработка
+
+### Настройка окружения
 
 ```bash
 npm install
 ```
 
-### Build
+### Сборка
 
 ```bash
-# Compile TypeScript
+# Компиляция TypeScript
 npm run compile
 
-# Watch mode for development
+# Режим отслеживания для разработки
 npm run watch
+
+# Создание пакета для распространения
+npm run package
 ```
 
-### Testing
+### Тестирование
 
 ```bash
-# Run all tests
+# Запуск всех тестов
 npm test
 
-# Compile tests
-npm run compile-tests
+# Запуск только unit тестов
+npm run test:unit
 
-# Watch tests
-npm run watch-tests
+# Запуск property-based тестов
+npm run test:property
+
+# Запуск интеграционных тестов
+npm run test:integration
 ```
 
-### Debugging
+### Отладка
 
-1. Open the project in VS Code
-2. Press F5 to launch Extension Development Host
-3. Set breakpoints in TypeScript files
-4. Debug in the Extension Development Host window
+1. Откройте проект в VS Code
+2. Нажмите F5 для запуска Extension Development Host
+3. Установите точки останова в файлах TypeScript
+4. Отлаживайте в окне Extension Development Host
 
-### Linting
-
-```bash
-npm run lint
-```
-
-### Package
-
-```bash
-npm run package
-```
-
-### Documentation
-
-- [QUICKSTART.md](QUICKSTART.md) - Quick start guide
-- [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) - Detailed project structure
-- [SETUP.md](SETUP.md) - Setup documentation
-- [CONTRIBUTING.md](CONTRIBUTING.md) - Contribution guidelines
-
-## Project Structure
+## Структура проекта
 
 ```
 .
 ├── src/
-│   ├── extension.ts          # Extension entry point
-│   ├── services/             # Core services
-│   ├── providers/            # VS Code providers
-│   ├── models/               # Data models
-│   └── test/                 # Tests
-│       ├── unit/             # Unit tests
-│       ├── property/         # Property-based tests
-│       └── suite/            # Integration tests
-├── dist/                     # Compiled extension
-├── out/                      # Compiled tests
-└── package.json              # Extension manifest
+│   ├── extension.ts              # Точка входа расширения
+│   ├── services/                 # Основные сервисы
+│   ├── providers/                # Провайдеры VS Code
+│   ├── models/                   # Модели данных
+│   └── test/                     # Тесты
+├── resources/                    # Ресурсы (иконки)
+├── test-config/                  # Тестовая конфигурация
+└── docs/                         # Документация
 ```
 
-## Contributing
+Подробнее см. [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md)
 
-Contributions are welcome! Please read our contributing guidelines before submitting PRs.
+## Архитектура
 
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests
-5. Submit a pull request
+Расширение построено на основе многоуровневой архитектуры:
 
-## License
+- **Слой провайдеров** - реализует интерфейсы VS Code API
+- **Слой сервисов** - содержит бизнес-логику
+- **Слой моделей** - определяет структуры данных
 
-MIT License - see [LICENSE](LICENSE) file for details
+Подробнее см. [docs/ARCHITECTURE.ru.md](docs/ARCHITECTURE.ru.md)
 
-## Documentation
+## Вклад в проект
 
-### English
+Мы приветствуем вклад в развитие проекта! Пожалуйста, ознакомьтесь с нашими рекомендациями перед отправкой PR.
 
-- [Quick Start Guide](QUICKSTART.md)
-- [Project Structure](PROJECT_STRUCTURE.md)
-- [Setup Guide](SETUP.md)
-- [Contributing Guidelines](CONTRIBUTING.md)
+1. Форкните репозиторий
+2. Создайте ветку для новой функции
+3. Внесите изменения
+4. Добавьте тесты
+5. Отправьте pull request
 
-### Русский (Russian)
+Подробнее см. [CONTRIBUTING.md](CONTRIBUTING.md)
 
-- [README на русском](README.ru.md)
-- [Руководство пользователя](docs/USER_GUIDE.ru.md)
-- [Руководство разработчика](docs/DEVELOPER_GUIDE.ru.md)
-- [Архитектура](docs/ARCHITECTURE.ru.md)
-- [Примеры использования](docs/EXAMPLES.ru.md)
+## Лицензия
 
-## Support
+MIT License - см. файл [LICENSE](LICENSE) для деталей
 
-- 📖 [Documentation](https://github.com/Nikolay-Shirokov/OneDesigner/wiki)
-- 🐛 [Issue Tracker](https://github.com/Nikolay-Shirokov/OneDesigner/issues)
-- 💬 [Discussions](https://github.com/Nikolay-Shirokov/OneDesigner/discussions)
+## Документация
 
-## Acknowledgments
+- 📖 [Руководство пользователя](docs/USER_GUIDE.ru.md)
+- 👨‍💻 [Руководство разработчика](docs/DEVELOPER_GUIDE.ru.md)
+- 🏗️ [Архитектура](docs/ARCHITECTURE.ru.md)
+- 📝 [Примеры использования](docs/EXAMPLES.ru.md)
+- ❓ [Часто задаваемые вопросы](docs/FAQ.ru.md)
 
-Built with:
+## Поддержка
+
+- 🐛 [Трекер проблем](https://github.com/Nikolay-Shirokov/OneDesigner/issues)
+- 💬 [Обсуждения](https://github.com/Nikolay-Shirokov/OneDesigner/discussions)
+- 📧 Email: support@1c-tools.dev
+
+## Благодарности
+
+Создано с использованием:
 
 - [VS Code Extension API](https://code.visualstudio.com/api)
 - [fast-xml-parser](https://github.com/NaturalIntelligence/fast-xml-parser)
 - [React](https://reactjs.org/)
 - [TypeScript](https://www.typescriptlang.org/)
+- [fast-check](https://github.com/dubzzz/fast-check) - Property-based testing
+
+## Часто задаваемые вопросы
+
+**В: Поддерживаются ли конфигурации в формате EDT?**  
+О: В настоящее время поддерживаются только конфигурации, выгруженные в XML формат через конфигуратор 1С.
+
+**В: Можно ли использовать расширение для редактирования расширений конфигурации?**  
+О: Да, расширения конфигурации поддерживаются так же, как и основные конфигурации.
+
+**В: Как выгрузить конфигурацию в XML формат?**  
+О: В конфигураторе 1С: Конфигурация → Выгрузить конфигурацию в файл → Выбрать папку.
+
+**В: Как сообщить об ошибке?**  
+О: Создайте issue в [трекере проблем](https://github.com/Nikolay-Shirokov/OneDesigner/issues) с подробным описанием.
