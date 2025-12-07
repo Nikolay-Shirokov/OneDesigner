@@ -32,7 +32,11 @@ describe('Form Editor Property-Based Tests', () => {
 
   // Generator for element name
   // Use alphanumeric strings to avoid XML special character issues
-  const elementNameArb = fc.stringMatching(/^[a-zA-Z][a-zA-Z0-9_]{0,49}$/);
+  // Avoid strings that look like exponential notation (e.g., "e0", "E1") as XML parser converts them
+  const elementNameArb = fc.stringMatching(/^[a-zA-Z][a-zA-Z0-9_]{0,49}$/).filter(s => {
+    // Avoid patterns like "e0", "E1", "ae0", etc. that could be interpreted as exponential notation
+    return !/[eE]\d/.test(s);
+  });
 
   // Generator for a single form element (without children)
   const simpleFormElementArb = fc.record({

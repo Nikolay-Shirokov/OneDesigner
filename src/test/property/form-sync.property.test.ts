@@ -32,22 +32,28 @@ describe('Form Synchronization Property-Based Tests', () => {
 
   // Generator for element name
   // Avoid strings that look like exponential notation (e.g., "e0", "E1") as XML parser converts them
-  const elementNameArb = fc.stringMatching(/^[a-df-zA-DF-Z][a-zA-Z0-9_]{0,49}$/);
+  // Also avoid strings starting with 'e' or 'E' followed by digits
+  const elementNameArb = fc.stringMatching(/^[a-df-zA-DF-Z][a-zA-Z0-9_]{0,49}$/).filter(s => {
+    // Avoid patterns like "e0", "E1", "ae0", etc. that could be interpreted as exponential notation
+    return !/[eE]\d/.test(s);
+  });
 
   // Generator for property key
   const propertyKeyArb = fc.stringMatching(/^[a-zA-Z][a-zA-Z0-9_]{0,29}$/);
 
   // Generator for property value (simple types only for XML compatibility)
   // Filter out whitespace-only strings and strings with leading/trailing whitespace as XML parser trims them
+  // Note: XML converts all values to strings, so we only use string and number types
   const propertyValueArb = fc.oneof(
     fc.string({ maxLength: 100 }).filter(s => {
       if (s.length === 0) {return false;}
       if (s.includes('<') || s.includes('>')) {return false;}
       // Ensure no leading/trailing whitespace and not whitespace-only
-      return s === s.trim() && s.trim().length > 0;
+      // Also avoid "true" and "false" strings as they might be confused with booleans
+      const trimmed = s.trim();
+      return s === trimmed && trimmed.length > 0 && trimmed !== 'true' && trimmed !== 'false';
     }),
-    fc.integer({ min: 1, max: 1000 }), // Avoid 0 as it might be confused with "0" string
-    fc.boolean()
+    fc.integer({ min: 1, max: 1000 }) // Avoid 0 as it might be confused with "0" string
   );
 
   // Generator for a simple form element

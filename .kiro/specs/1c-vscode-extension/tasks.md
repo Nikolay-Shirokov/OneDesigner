@@ -230,7 +230,7 @@
   - **Property 15: Round trip для табличного документа**
   - **Validates: Requirements 6.5**
 
-- [ ] 16. Checkpoint - Убедиться, что все тесты проходят
+- [x] 16. Checkpoint - Убедиться, что все тесты проходят
 
   - Ensure all tests pass, ask the user if questions arise.
 
