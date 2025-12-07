@@ -1,3 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor">
-    <path d="M2 2v12h12V2H2zm1 1h10v10H3V3zm1 2v1h8V5H4zm0 2v1h8V7H4zm0 2v1h8V9H4zm0 2v1h8v-1H4z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+    <rect x="1" y="2" width="14" height="12" fill="#fff" stroke="#333" stroke-width="1"/>
+    <line x1="1" y1="6" x2="15" y2="6" stroke="#333"/>
+    <line x1="6" y1="2" x2="6" y2="14" stroke="#333"/>
+    <rect x="2" y="3" width="3" height="2" fill="#AED6F1"/>
+    <rect x="7" y="7" width="7" height="2" fill="#D5DBDB"/>
+    <rect x="7" y="10" width="7" height="2" fill="#D5DBDB"/>
 </svg>
