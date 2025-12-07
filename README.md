@@ -1,4 +1,4 @@
-# 1C Configuration Tools
+# OneDesigner
 
 > VS Code extension for working with 1C:Enterprise configuration source files
 
@@ -51,15 +51,15 @@ This extension provides a comprehensive development environment for 1C:Enterpris
 
 1. Open VS Code
 2. Go to Extensions (Ctrl+Shift+X)
-3. Search for "1C Configuration Tools"
+3. Search for "OneDesigner"
 4. Click Install
 
 ### From Source
 
 ```bash
 # Clone repository
-git clone https://github.com/1c-tools/1c-vscode-extension.git
-cd 1c-vscode-extension
+git clone https://github.com/Nikolay-Shirokov/OneDesigner.git
+cd OneDesigner
 
 # Install dependencies
 npm install
@@ -171,11 +171,28 @@ Contributions are welcome! Please read our contributing guidelines before submit
 
 MIT License - see [LICENSE](LICENSE) file for details
 
+## Documentation
+
+### English
+
+- [Quick Start Guide](QUICKSTART.md)
+- [Project Structure](PROJECT_STRUCTURE.md)
+- [Setup Guide](SETUP.md)
+- [Contributing Guidelines](CONTRIBUTING.md)
+
+### Русский (Russian)
+
+- [README на русском](README.ru.md)
+- [Руководство пользователя](docs/USER_GUIDE.ru.md)
+- [Руководство разработчика](docs/DEVELOPER_GUIDE.ru.md)
+- [Архитектура](docs/ARCHITECTURE.ru.md)
+- [Примеры использования](docs/EXAMPLES.ru.md)
+
 ## Support
 
-- 📖 [Documentation](https://github.com/1c-tools/1c-vscode-extension/wiki)
-- 🐛 [Issue Tracker](https://github.com/1c-tools/1c-vscode-extension/issues)
-- 💬 [Discussions](https://github.com/1c-tools/1c-vscode-extension/discussions)
+- 📖 [Documentation](https://github.com/Nikolay-Shirokov/OneDesigner/wiki)
+- 🐛 [Issue Tracker](https://github.com/Nikolay-Shirokov/OneDesigner/issues)
+- 💬 [Discussions](https://github.com/Nikolay-Shirokov/OneDesigner/discussions)
 
 ## Acknowledgments
 

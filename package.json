@@ -1,15 +1,15 @@
 {
-  "name": "1c-vscode-extension",
-  "displayName": "1C Configuration Tools",
+  "name": "onedesigner",
+  "displayName": "OneDesigner",
   "description": "VS Code extension for working with 1C configuration source files",
   "version": "0.1.0",
-  "publisher": "1c-tools",
+  "publisher": "nikolay-shirokov",
   "repository": {
     "type": "git",
-    "url": "https://github.com/1c-tools/1c-vscode-extension"
+    "url": "https://github.com/Nikolay-Shirokov/OneDesigner"
   },
   "bugs": {
-    "url": "https://github.com/1c-tools/1c-vscode-extension/issues"
+    "url": "https://github.com/Nikolay-Shirokov/OneDesigner/issues"
   },
   "license": "MIT",
   "engines": {
