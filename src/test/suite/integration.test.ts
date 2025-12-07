@@ -4,7 +4,6 @@ import * as path from 'path';
 import { suite, test, before, after } from 'mocha';
 import { MetadataService } from '../../services/MetadataService';
 import { MetadataTreeProvider } from '../../providers/MetadataTreeProvider';
-import { FormEditorProvider } from '../../providers/FormEditorProvider';
 import { PropertiesPaletteProvider } from '../../providers/PropertiesPaletteProvider';
 import { ConfigurationParser } from '../../services/ConfigurationParser';
 import { ValidationService } from '../../services/ValidationService';
