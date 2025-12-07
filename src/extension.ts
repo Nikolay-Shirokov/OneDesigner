@@ -7,6 +7,8 @@ import { QueryBuilderProvider } from './providers/QueryBuilderProvider';
 import { MetadataService } from './services/MetadataService';
 import { ValidationService } from './services/ValidationService';
 import { ConfigurationParser } from './services/ConfigurationParser';
+import { FileSystemWatcherService } from './services/FileSystemWatcherService';
+import { ErrorHandlerService } from './services/ErrorHandlerService';
 import { MetadataNode } from './models/MetadataNode';
 import { MetadataObject } from './models/MetadataObject';
 
@@ -16,18 +18,26 @@ let propertiesPalette: PropertiesPaletteProvider | undefined;
 let formEditorProvider: FormEditorProvider | undefined;
 let spreadsheetEditorProvider: SpreadsheetEditorProvider | undefined;
 let queryBuilderProvider: QueryBuilderProvider | undefined;
+let fileSystemWatcher: FileSystemWatcherService | undefined;
+let errorHandler: ErrorHandlerService | undefined;
 
 /**
  * Extension activation function
  * Called when the extension is activated
+ * Requirement 9.1: Register all views and commands in VS Code
  */
 export function activate(context: vscode.ExtensionContext): void {
   console.log('1C Configuration Tools extension is now active');
 
-  // Initialize services
+  // Initialize core services
   metadataService = new MetadataService();
   const validationService = new ValidationService();
   const configurationParser = new ConfigurationParser();
+  errorHandler = new ErrorHandlerService(context);
+  
+  // Initialize File System Watcher Service
+  // Requirement 9.3: Integrate with VS Code file system watcher mechanism
+  fileSystemWatcher = new FileSystemWatcherService();
   
   // Initialize properties palette provider
   propertiesPalette = new PropertiesPaletteProvider(
@@ -37,13 +47,15 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   // Initialize form editor provider
+  // Requirement 9.4: Follow VS Code editor lifecycle and state management
   formEditorProvider = new FormEditorProvider(
     context.extensionUri,
     configurationParser,
     propertiesPalette
   );
 
-  // Register form editor provider
+  // Register form editor provider as custom text editor
+  // Requirement 9.4: Custom editors follow VS Code lifecycle
   const formEditorRegistration = vscode.window.registerCustomEditorProvider(
     '1c-vscode-extension.formEditor',
     formEditorProvider,
@@ -51,18 +63,21 @@ export function activate(context: vscode.ExtensionContext): void {
       webviewOptions: {
         retainContextWhenHidden: true,
       },
+      supportsMultipleEditorsPerDocument: false,
     }
   );
 
   context.subscriptions.push(formEditorRegistration);
 
   // Initialize spreadsheet editor provider
+  // Requirement 9.4: Follow VS Code editor lifecycle and state management
   spreadsheetEditorProvider = new SpreadsheetEditorProvider(
     context.extensionUri,
     configurationParser
   );
 
-  // Register spreadsheet editor provider
+  // Register spreadsheet editor provider as custom text editor
+  // Requirement 9.4: Custom editors follow VS Code lifecycle
   const spreadsheetEditorRegistration = vscode.window.registerCustomEditorProvider(
     '1c-vscode-extension.spreadsheetEditor',
     spreadsheetEditorProvider,
@@ -70,6 +85,7 @@ export function activate(context: vscode.ExtensionContext): void {
       webviewOptions: {
         retainContextWhenHidden: true,
       },
+      supportsMultipleEditorsPerDocument: false,
     }
   );
 
@@ -82,12 +98,14 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   // Register command to open query builder
+  // Requirement 9.1: Register commands in VS Code
   const openQueryBuilderCommand = vscode.commands.registerCommand(
     '1c-vscode-extension.openQueryBuilder',
     () => {
       if (queryBuilderProvider) {
         queryBuilderProvider.show();
       } else {
+        // Requirement 9.5: Use standard VS Code notification API
         vscode.window.showErrorMessage('Query builder not initialized');
       }
     }
@@ -104,6 +122,7 @@ export function activate(context: vscode.ExtensionContext): void {
   });
 
   // Register tree view
+  // Requirement 9.1: Register TreeView in VS Code
   treeView = vscode.window.createTreeView('1cMetadataExplorer', {
     treeDataProvider: treeProvider,
     showCollapseAll: true,
@@ -207,18 +226,126 @@ export function activate(context: vscode.ExtensionContext): void {
   // Load configuration if workspace is open
   if (vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length > 0) {
     const rootPath = vscode.workspace.workspaceFolders[0].uri.fsPath;
+    
+    // Load configuration
     metadataService.loadConfiguration(rootPath)
       .then(() => {
         // Refresh tree view after loading configuration
         treeProvider.refresh();
+        
+        // Setup file system watchers after configuration is loaded
+        // Requirement 9.3: Integrate File System Watcher with VS Code mechanism
+        if (metadataService) {
+          setupFileSystemWatchers(rootPath, metadataService, treeProvider);
+        }
       })
       .catch(error => {
         console.error('Failed to load configuration:', error);
+        // Requirement 9.5: Use standard VS Code notification API
         vscode.window.showErrorMessage(`Failed to load 1C configuration: ${error.message}`);
       });
   }
 
-  // TODO: Register Custom Editor providers
+  // Log successful activation
+  // Requirement 9.1: Extension is registered and activated
+  console.log('1C Configuration Tools: All providers and commands registered successfully');
+}
+
+/**
+ * Setup file system watchers for configuration files
+ * Requirement 9.3: Integrate with VS Code file system watcher mechanism
+ * Requirement 1.4: Update metadata tree when files change (within 500ms)
+ */
+function setupFileSystemWatchers(
+  rootPath: string,
+  metadataService: MetadataService,
+  treeProvider: MetadataTreeProvider
+): void {
+  if (!fileSystemWatcher) {
+    return;
+  }
+
+  // Watch all XML files in the configuration
+  fileSystemWatcher.watch('**/*.xml');
+  
+  // Watch BSL module files
+  fileSystemWatcher.watch('**/*.bsl');
+
+  // Handle file changes
+  // Note: Disposables are managed by FileSystemWatcherService
+  fileSystemWatcher.onFileChanged(async (uri) => {
+    try {
+      console.log(`File changed: ${uri.fsPath}`);
+      
+      // Reload configuration to reflect changes
+      await metadataService.loadConfiguration(rootPath);
+      
+      // Refresh tree view
+      // Requirement 1.4: Update within 500ms
+      treeProvider.refresh();
+      
+    } catch (error) {
+      console.error('Error handling file change:', error);
+      // Requirement 9.5: Use standard VS Code notification API
+      if (errorHandler) {
+        errorHandler.handleFileOperationError(
+          error instanceof Error ? error : new Error(String(error)),
+          { type: 'write', filePath: uri.fsPath, details: 'File change detection' }
+        );
+      }
+    }
+  });
+
+  // Handle file creation
+  // Note: Disposables are managed by FileSystemWatcherService
+  fileSystemWatcher.onFileCreated(async (uri) => {
+    try {
+      console.log(`File created: ${uri.fsPath}`);
+      
+      // Reload configuration to include new file
+      await metadataService.loadConfiguration(rootPath);
+      
+      // Refresh tree view
+      treeProvider.refresh();
+      
+    } catch (error) {
+      console.error('Error handling file creation:', error);
+      // Requirement 9.5: Use standard VS Code notification API
+      if (errorHandler) {
+        errorHandler.handleFileOperationError(
+          error instanceof Error ? error : new Error(String(error)),
+          { type: 'write', filePath: uri.fsPath, details: 'File creation detection' }
+        );
+      }
+    }
+  });
+
+  // Handle file deletion
+  // Note: Disposables are managed by FileSystemWatcherService
+  fileSystemWatcher.onFileDeleted(async (uri) => {
+    try {
+      console.log(`File deleted: ${uri.fsPath}`);
+      
+      // Reload configuration to remove deleted file
+      await metadataService.loadConfiguration(rootPath);
+      
+      // Refresh tree view
+      treeProvider.refresh();
+      
+    } catch (error) {
+      console.error('Error handling file deletion:', error);
+      // Requirement 9.5: Use standard VS Code notification API
+      if (errorHandler) {
+        errorHandler.handleFileOperationError(
+          error instanceof Error ? error : new Error(String(error)),
+          { type: 'delete', filePath: uri.fsPath, details: 'File deletion detection' }
+        );
+      }
+    }
+  });
+
+  // Note: Disposables are automatically managed by FileSystemWatcherService
+  // They will be disposed when the service is disposed
 }
 
 /**
@@ -541,26 +668,40 @@ async function handleUndefinedDefaultAction(
 /**
  * Extension deactivation function
  * Called when the extension is deactivated
+ * Requirement 9.4: Proper lifecycle management and cleanup
  */
 export function deactivate(): void {
   console.log('1C Configuration Tools extension is now deactivated');
   
-  // Cleanup resources
+  // Cleanup file system watcher
+  // Requirement 9.3: Proper disposal of file system watchers
+  if (fileSystemWatcher) {
+    fileSystemWatcher.dispose();
+    fileSystemWatcher = undefined;
+  }
+
+  // Cleanup metadata service
   if (metadataService) {
     metadataService.dispose();
     metadataService = undefined;
   }
 
+  // Cleanup tree view
+  // Requirement 9.4: Dispose VS Code UI components
   if (treeView) {
     treeView.dispose();
     treeView = undefined;
   }
 
+  // Cleanup properties palette
   if (propertiesPalette) {
     propertiesPalette.hide();
     propertiesPalette = undefined;
   }
 
+  // Cleanup custom editors
+  // Requirement 9.4: Custom editors are disposed by VS Code when extension deactivates
+  // No explicit disposal needed as they are registered with context.subscriptions
   if (formEditorProvider) {
     formEditorProvider = undefined;
   }
@@ -569,8 +710,16 @@ export function deactivate(): void {
     spreadsheetEditorProvider = undefined;
   }
 
+  // Cleanup query builder
   if (queryBuilderProvider) {
     queryBuilderProvider.hide();
     queryBuilderProvider = undefined;
   }
+
+  // Cleanup error handler
+  if (errorHandler) {
+    errorHandler = undefined;
+  }
+
+  console.log('1C Configuration Tools: All resources cleaned up successfully');
 }

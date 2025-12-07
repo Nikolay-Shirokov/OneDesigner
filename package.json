@@ -55,6 +55,11 @@
       {
         "command": "1c-vscode-extension.showProperties",
         "title": "Свойства"
+      },
+      {
+        "command": "1c-vscode-extension.openQueryBuilder",
+        "title": "Открыть конструктор запросов",
+        "icon": "$(database)"
       }
     ],
     "customEditors": [
@@ -67,6 +72,16 @@
           }
         ],
         "priority": "default"
+      },
+      {
+        "viewType": "1c-vscode-extension.spreadsheetEditor",
+        "displayName": "1C Spreadsheet Editor",
+        "selector": [
+          {
+            "filenamePattern": "**/Templates/*.xml"
+          }
+        ],
+        "priority": "option"
       }
     ],
     "views": {

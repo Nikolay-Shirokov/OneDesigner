@@ -304,7 +304,9 @@
   - **Property 29: Контекст в логах ошибок**
   - **Validates: Requirements 11.5**
 
-- [ ] 20. Реализовать интеграцию с VS Code
+-
+
+- [x] 20. Реализовать интеграцию с VS Code
 
   - Зарегистрировать все TreeView, Custom Editors и команды в extension.ts
   - Интегрировать File System Watcher с механизмом VS Code
