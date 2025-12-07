@@ -153,7 +153,7 @@ export class MetadataTreeProvider implements vscode.TreeDataProvider<MetadataNod
   /**
    * Get parent of a node (optional but helps VS Code understand hierarchy)
    */
-  getParent(element: MetadataNode): MetadataNode | undefined {
+  getParent(_element: MetadataNode): MetadataNode | undefined {
     // This is optional but can help VS Code better understand the tree structure
     // For now, we don't track parents, but this could be added if needed
     return undefined;

@@ -45,6 +45,7 @@ export class ConfigurationParser {
       attributeNamePrefix: '@_',
       textNodeName: '#text',
       parseAttributeValue: true,
+      parseTagValue: false, // Don't auto-convert tag values to preserve string format
       trimValues: true,
     });
   }
@@ -919,5 +920,618 @@ export class ConfigurationParser {
         context
       );
     }
+  }
+
+  /**
+   * Save form definition changes to file
+   */
+  async saveForm(formDefinition: FormDefinition): Promise<void> {
+    const context: ParsingContext = { filePath: formDefinition.filePath };
+
+    try {
+      if (!fs.existsSync(formDefinition.filePath)) {
+        throw new ParsingError(`Form file not found: ${formDefinition.filePath}`, context);
+      }
+
+      // Read current file content
+      const content = await this.readFileWithEncoding(formDefinition.filePath);
+      const data = this.xmlParser.parse(content);
+
+      // Update form data
+      if (!data.Form) {
+        data.Form = {};
+      }
+
+      const form = data.Form as Record<string, unknown>;
+
+      // Update form name
+      if (!form.Properties) {
+        form.Properties = {};
+      }
+      const props = form.Properties as Record<string, unknown>;
+      props.Name = formDefinition.name;
+
+      // Update child items (elements)
+      form.ChildItems = this.serializeFormElements(formDefinition.elements);
+
+      // Update attributes
+      form.Attributes = this.serializeFormAttributes(formDefinition.attributes);
+
+      // Update commands
+      form.Commands = this.serializeFormCommands(formDefinition.commands);
+
+      // Convert back to XML
+      const { XMLBuilder } = await import('fast-xml-parser');
+      const builder = new XMLBuilder({
+        ignoreAttributes: false,
+        attributeNamePrefix: '@_',
+        textNodeName: '#text',
+        format: true,
+        indentBy: '  ',
+      });
+
+      const xmlContent = builder.build(data);
+
+      // Write to file
+      await new Promise<void>((resolve, reject) => {
+        fs.writeFile(formDefinition.filePath, xmlContent, 'utf8', (err) => {
+          if (err) {
+            reject(err);
+          } else {
+            resolve();
+          }
+        });
+      });
+    } catch (error) {
+      if (error instanceof ParsingError) {
+        throw error;
+      }
+      throw new ParsingError(
+        `Failed to save form: ${error instanceof Error ? error.message : String(error)}`,
+        context
+      );
+    }
+  }
+
+  /**
+   * Serialize form elements to XML structure
+   */
+  private serializeFormElements(elements: FormElement[]): Record<string, unknown> {
+    const result: Record<string, unknown[]> = {};
+
+    for (const element of elements) {
+      const elementType = element.type;
+      
+      if (!result[elementType]) {
+        result[elementType] = [];
+      }
+
+      const serializedElement: Record<string, unknown> = {
+        '@_name': element.name,
+        '@_id': element.id,
+      };
+
+      // Add properties
+      if (element.properties.size > 0) {
+        const props: Record<string, unknown> = {};
+        element.properties.forEach((value, key) => {
+          props[key] = value;
+        });
+        serializedElement.Properties = props;
+      }
+
+      // Add children recursively
+      if (element.children.length > 0) {
+        serializedElement.ChildItems = this.serializeFormElements(element.children);
+      }
+
+      result[elementType].push(serializedElement);
+    }
+
+    // Convert single-element arrays to objects for XML builder
+    for (const key in result) {
+      if (result[key].length === 1) {
+        result[key] = result[key][0] as unknown as unknown[];
+      }
+    }
+
+    return result;
+  }
+
+  /**
+   * Serialize form attributes to XML structure
+   */
+  private serializeFormAttributes(attributes: FormAttribute[]): unknown {
+    if (attributes.length === 0) {
+      return {};
+    }
+
+    const result = attributes.map(attr => {
+      const serialized: Record<string, unknown> = {
+        '@_name': attr.name,
+        '@_type': attr.type,
+      };
+
+      if (attr.properties.size > 0) {
+        const props: Record<string, unknown> = {};
+        attr.properties.forEach((value, key) => {
+          props[key] = value;
+        });
+        serialized.Properties = props;
+      }
+
+      return serialized;
+    });
+
+    return result.length === 1 ? result[0] : result;
+  }
+
+  /**
+   * Serialize form commands to XML structure
+   */
+  private serializeFormCommands(commands: FormCommand[]): unknown {
+    if (commands.length === 0) {
+      return {};
+    }
+
+    const result = commands.map(cmd => {
+      const serialized: Record<string, unknown> = {
+        '@_name': cmd.name,
+        '@_action': cmd.action,
+      };
+
+      if (cmd.properties.size > 0) {
+        const props: Record<string, unknown> = {};
+        cmd.properties.forEach((value, key) => {
+          props[key] = value;
+        });
+        serialized.Properties = props;
+      }
+
+      return serialized;
+    });
+
+    return result.length === 1 ? result[0] : result;
+  }
+
+  /**
+   * Parse spreadsheet document from file
+   */
+  async parseSpreadsheetDocument(filePath: string): Promise<import('../providers/SpreadsheetEditorProvider').SpreadsheetDocument> {
+    const context: ParsingContext = { filePath };
+
+    try {
+      if (!fs.existsSync(filePath)) {
+        throw new ParsingError(`Spreadsheet file not found: ${filePath}`, context);
+      }
+
+      const content = await this.readFileWithEncoding(filePath);
+      
+      // Use a separate parser for spreadsheets with trimValues: false to preserve whitespace
+      const { XMLParser } = await import('fast-xml-parser');
+      const spreadsheetParser = new XMLParser({
+        ignoreAttributes: false,
+        attributeNamePrefix: '@_',
+        textNodeName: '#text',
+        parseAttributeValue: true,
+        parseTagValue: false,
+        trimValues: false, // Don't trim whitespace in spreadsheet cells
+      });
+      
+      const data = spreadsheetParser.parse(content);
+
+      // Extract spreadsheet name
+      const name = path.basename(filePath, path.extname(filePath));
+      const id = `Spreadsheet.${name}`;
+
+      // Parse cells
+      const cells: import('../providers/SpreadsheetEditorProvider').SpreadsheetCell[] = [];
+      let maxRow = 0;
+      let maxCol = 0;
+
+      // Parse spreadsheet structure
+      // 1C spreadsheet documents typically have a structure like:
+      // <SpreadsheetDocument><Rows><Row><Cells><Cell>...
+      if (data.SpreadsheetDocument) {
+        const doc = data.SpreadsheetDocument as Record<string, unknown>;
+        
+        if (doc.Rows) {
+          const rowsData = doc.Rows as Record<string, unknown>;
+          const rows = Array.isArray(rowsData.Row) ? rowsData.Row : (rowsData.Row ? [rowsData.Row] : []);
+          
+          rows.forEach((rowData: unknown, rowIndex: number) => {
+            const row = rowData as Record<string, unknown>;
+            
+            if (row.Cells) {
+              const cellsData = row.Cells as Record<string, unknown>;
+              const cellsArray = Array.isArray(cellsData.Cell) ? cellsData.Cell : (cellsData.Cell ? [cellsData.Cell] : []);
+              
+              cellsArray.forEach((cellData: unknown, colIndex: number) => {
+                const cell = cellData as Record<string, unknown>;
+                
+                const cellValue = this.extractCellValue(cell);
+                const cellFormatting = this.extractCellFormatting(cell);
+                
+                // Add all cells from XML (including empty ones)
+                // This ensures round-trip consistency
+                cells.push({
+                  row: rowIndex,
+                  col: colIndex,
+                  value: cellValue,
+                  formatting: cellFormatting,
+                });
+                
+                // Update max dimensions
+                maxRow = Math.max(maxRow, rowIndex);
+                maxCol = Math.max(maxCol, colIndex);
+              });
+            }
+          });
+        }
+      }
+
+      // Parse merged areas
+      const mergedAreas: import('../providers/SpreadsheetEditorProvider').MergedArea[] = [];
+      
+      if (data.SpreadsheetDocument) {
+        const doc = data.SpreadsheetDocument as Record<string, unknown>;
+        
+        if (doc.MergedAreas) {
+          const mergedData = doc.MergedAreas as Record<string, unknown>;
+          const areas = Array.isArray(mergedData.Area) ? mergedData.Area : (mergedData.Area ? [mergedData.Area] : []);
+          
+          areas.forEach((areaData: unknown) => {
+            const area = areaData as Record<string, unknown>;
+            
+            mergedAreas.push({
+              startRow: typeof area.StartRow === 'string' ? parseInt(area.StartRow, 10) : (area.StartRow as number) || 0,
+              startCol: typeof area.StartCol === 'string' ? parseInt(area.StartCol, 10) : (area.StartCol as number) || 0,
+              endRow: typeof area.EndRow === 'string' ? parseInt(area.EndRow, 10) : (area.EndRow as number) || 0,
+              endCol: typeof area.EndCol === 'string' ? parseInt(area.EndCol, 10) : (area.EndCol as number) || 0,
+            });
+          });
+        }
+      }
+
+      return {
+        id,
+        name,
+        cells,
+        mergedAreas,
+        rowCount: cells.length > 0 ? maxRow + 1 : 0,
+        colCount: cells.length > 0 ? maxCol + 1 : 0,
+        filePath,
+      };
+    } catch (error) {
+      if (error instanceof ParsingError) {
+        throw error;
+      }
+      throw new ParsingError(
+        `Failed to parse spreadsheet document: ${error instanceof Error ? error.message : String(error)}`,
+        context
+      );
+    }
+  }
+
+  /**
+   * Extract cell value from cell data
+   */
+  private extractCellValue(cell: Record<string, unknown>): string {
+    // Try various paths where value might be
+    if (cell.Value !== undefined) {
+      const value = cell.Value;
+      if (typeof value === 'string') {
+        return value;
+      }
+      if (typeof value === 'object' && value !== null) {
+        const valueObj = value as Record<string, unknown>;
+        if (valueObj['#text'] !== undefined) {
+          const textValue = valueObj['#text'];
+          // Return as string, preserving original format
+          return typeof textValue === 'string' ? textValue : String(textValue);
+        }
+      }
+      // Value exists but is not a string or object with #text - convert to string
+      return typeof value === 'string' ? value : String(value);
+    }
+    
+    if (cell.Text !== undefined) {
+      const textValue = cell.Text;
+      return typeof textValue === 'string' ? textValue : String(textValue);
+    }
+    
+    if (cell['#text'] !== undefined) {
+      const textValue = cell['#text'];
+      return typeof textValue === 'string' ? textValue : String(textValue);
+    }
+    
+    return '';
+  }
+
+  /**
+   * Extract cell formatting from cell data
+   */
+  private extractCellFormatting(cell: Record<string, unknown>): import('../providers/SpreadsheetEditorProvider').CellFormatting | undefined {
+    const formatting: import('../providers/SpreadsheetEditorProvider').CellFormatting = {};
+    
+    if (cell.Format) {
+      const format = cell.Format as Record<string, unknown>;
+      
+      if (format.Font) {
+        const font = format.Font as Record<string, unknown>;
+        
+        if (font.Bold !== undefined) {
+          // Handle both boolean and string values
+          if (typeof font.Bold === 'boolean') {
+            formatting.bold = font.Bold;
+          } else {
+            formatting.bold = font.Bold === 'true';
+          }
+        }
+        if (font.Italic !== undefined) {
+          // Handle both boolean and string values
+          if (typeof font.Italic === 'boolean') {
+            formatting.italic = font.Italic;
+          } else {
+            formatting.italic = font.Italic === 'true';
+          }
+        }
+        if (font.Underline !== undefined) {
+          // Handle both boolean and string values
+          if (typeof font.Underline === 'boolean') {
+            formatting.underline = font.Underline;
+          } else {
+            formatting.underline = font.Underline === 'true';
+          }
+        }
+        if (font.Size) {
+          formatting.fontSize = Number(font.Size);
+        }
+        if (font.Color) {
+          formatting.fontColor = String(font.Color);
+        }
+      }
+      
+      if (format.BackgroundColor) {
+        formatting.backgroundColor = String(format.BackgroundColor);
+      }
+      
+      if (format.HorizontalAlign) {
+        const align = String(format.HorizontalAlign).toLowerCase();
+        if (align === 'left' || align === 'center' || align === 'right') {
+          formatting.horizontalAlign = align as 'left' | 'center' | 'right';
+        }
+      }
+      
+      if (format.VerticalAlign) {
+        const align = String(format.VerticalAlign).toLowerCase();
+        if (align === 'top' || align === 'middle' || align === 'bottom') {
+          formatting.verticalAlign = align as 'top' | 'middle' | 'bottom';
+        }
+      }
+      
+      if (format.Border) {
+        const border = format.Border as Record<string, unknown>;
+        if (border.Top !== undefined) {
+          // Handle both boolean and string values
+          if (typeof border.Top === 'boolean') {
+            formatting.borderTop = border.Top;
+          } else {
+            formatting.borderTop = border.Top === 'true';
+          }
+        }
+        if (border.Bottom !== undefined) {
+          // Handle both boolean and string values
+          if (typeof border.Bottom === 'boolean') {
+            formatting.borderBottom = border.Bottom;
+          } else {
+            formatting.borderBottom = border.Bottom === 'true';
+          }
+        }
+        if (border.Left !== undefined) {
+          // Handle both boolean and string values
+          if (typeof border.Left === 'boolean') {
+            formatting.borderLeft = border.Left;
+          } else {
+            formatting.borderLeft = border.Left === 'true';
+          }
+        }
+        if (border.Right !== undefined) {
+          // Handle both boolean and string values
+          if (typeof border.Right === 'boolean') {
+            formatting.borderRight = border.Right;
+          } else {
+            formatting.borderRight = border.Right === 'true';
+          }
+        }
+      }
+    }
+    
+    return Object.keys(formatting).length > 0 ? formatting : undefined;
+  }
+
+  /**
+   * Save spreadsheet document to file
+   */
+  async saveSpreadsheetDocument(spreadsheetDoc: import('../providers/SpreadsheetEditorProvider').SpreadsheetDocument): Promise<void> {
+    const context: ParsingContext = { filePath: spreadsheetDoc.filePath };
+
+    try {
+      if (!fs.existsSync(spreadsheetDoc.filePath)) {
+        throw new ParsingError(`Spreadsheet file not found: ${spreadsheetDoc.filePath}`, context);
+      }
+
+      // Read current file content
+      const content = await this.readFileWithEncoding(spreadsheetDoc.filePath);
+      
+      // Use the same parser settings as parseSpreadsheetDocument
+      const { XMLParser } = await import('fast-xml-parser');
+      const spreadsheetParser = new XMLParser({
+        ignoreAttributes: false,
+        attributeNamePrefix: '@_',
+        textNodeName: '#text',
+        parseAttributeValue: true,
+        parseTagValue: false,
+        trimValues: false, // Don't trim whitespace in spreadsheet cells
+      });
+      
+      const data = spreadsheetParser.parse(content);
+
+      // Update spreadsheet data
+      if (!data.SpreadsheetDocument) {
+        data.SpreadsheetDocument = {};
+      }
+
+      const doc = data.SpreadsheetDocument as Record<string, unknown>;
+
+      // Build rows structure
+      const rows: Record<string, unknown>[] = [];
+      
+      for (let row = 0; row < spreadsheetDoc.rowCount; row++) {
+        const rowCells = spreadsheetDoc.cells.filter(c => c.row === row);
+        
+        const cellsArray: Record<string, unknown>[] = [];
+        
+        for (let col = 0; col < spreadsheetDoc.colCount; col++) {
+          const cell = rowCells.find(c => c.col === col);
+          
+          if (cell) {
+            const cellData: Record<string, unknown> = {
+              Value: { '#text': cell.value },
+            };
+            
+            if (cell.formatting) {
+              cellData.Format = this.serializeCellFormatting(cell.formatting);
+            }
+            
+            cellsArray.push(cellData);
+          } else {
+            // Empty cell
+            cellsArray.push({ Value: { '#text': '' } });
+          }
+        }
+        
+        rows.push({
+          Cells: {
+            Cell: cellsArray,
+          },
+        });
+      }
+
+      doc.Rows = {
+        Row: rows,
+      };
+
+      // Update merged areas
+      if (spreadsheetDoc.mergedAreas.length > 0) {
+        const areas = spreadsheetDoc.mergedAreas.map(area => ({
+          StartRow: area.startRow,
+          StartCol: area.startCol,
+          EndRow: area.endRow,
+          EndCol: area.endCol,
+        }));
+        
+        doc.MergedAreas = {
+          Area: areas.length === 1 ? areas[0] : areas,
+        };
+      } else {
+        doc.MergedAreas = {};
+      }
+
+      // Convert back to XML
+      const { XMLBuilder } = await import('fast-xml-parser');
+      const builder = new XMLBuilder({
+        ignoreAttributes: false,
+        attributeNamePrefix: '@_',
+        textNodeName: '#text',
+        format: true,
+        indentBy: '  ',
+        suppressEmptyNode: false,
+      });
+
+      const xmlContent = builder.build(data);
+
+      // Write to file
+      await new Promise<void>((resolve, reject) => {
+        fs.writeFile(spreadsheetDoc.filePath, xmlContent, 'utf8', (err) => {
+          if (err) {
+            reject(err);
+          } else {
+            resolve();
+          }
+        });
+      });
+    } catch (error) {
+      if (error instanceof ParsingError) {
+        throw error;
+      }
+      throw new ParsingError(
+        `Failed to save spreadsheet document: ${error instanceof Error ? error.message : String(error)}`,
+        context
+      );
+    }
+  }
+
+  /**
+   * Serialize cell formatting to XML structure
+   */
+  private serializeCellFormatting(formatting: import('../providers/SpreadsheetEditorProvider').CellFormatting): Record<string, unknown> {
+    const result: Record<string, unknown> = {};
+    
+    const font: Record<string, unknown> = {};
+    
+    // Serialize boolean properties - both true and false values
+    if (formatting.bold !== undefined) {
+      font.Bold = formatting.bold;
+    }
+    if (formatting.italic !== undefined) {
+      font.Italic = formatting.italic;
+    }
+    if (formatting.underline !== undefined) {
+      font.Underline = formatting.underline;
+    }
+    if (formatting.fontSize !== undefined) {
+      font.Size = formatting.fontSize;
+    }
+    if (formatting.fontColor !== undefined) {
+      font.Color = formatting.fontColor;
+    }
+    
+    if (Object.keys(font).length > 0) {
+      result.Font = font;
+    }
+    
+    if (formatting.backgroundColor !== undefined) {
+      result.BackgroundColor = formatting.backgroundColor;
+    }
+    
+    if (formatting.horizontalAlign !== undefined) {
+      result.HorizontalAlign = formatting.horizontalAlign;
+    }
+    
+    if (formatting.verticalAlign !== undefined) {
+      result.VerticalAlign = formatting.verticalAlign;
+    }
+    
+    // Serialize border properties - both true and false values
+    const border: Record<string, unknown> = {};
+    if (formatting.borderTop !== undefined) {
+      border.Top = formatting.borderTop;
+    }
+    if (formatting.borderBottom !== undefined) {
+      border.Bottom = formatting.borderBottom;
+    }
+    if (formatting.borderLeft !== undefined) {
+      border.Left = formatting.borderLeft;
+    }
+    if (formatting.borderRight !== undefined) {
+      border.Right = formatting.borderRight;
+    }
+    
+    if (Object.keys(border).length > 0) {
+      result.Border = border;
+    }
+    
+    return result;
   }
 }

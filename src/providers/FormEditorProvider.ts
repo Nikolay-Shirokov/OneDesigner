@@ -10,6 +10,9 @@ enum MessageType {
   updateForm = 'updateForm',
   elementSelected = 'elementSelected',
   elementUpdated = 'elementUpdated',
+  elementAdded = 'elementAdded',
+  elementDeleted = 'elementDeleted',
+  propertyChanged = 'propertyChanged',
   error = 'error',
 }
 
@@ -29,6 +32,9 @@ interface WebviewMessage {
   type: MessageType;
   elementId?: string;
   element?: FormElement;
+  parentId?: string;
+  propertyName?: string;
+  propertyValue?: unknown;
 }
 
 /**
@@ -84,7 +90,7 @@ export class FormEditorProvider implements vscode.CustomTextEditorProvider {
     // Handle messages from webview
     webviewPanel.webview.onDidReceiveMessage(
       async (message: WebviewMessage) => {
-        await this.handleWebviewMessage(message, formDefinition);
+        await this.handleWebviewMessage(message, formDefinition, document, webviewPanel.webview);
       },
       undefined,
       []
@@ -160,14 +166,25 @@ export class FormEditorProvider implements vscode.CustomTextEditorProvider {
    */
   private async handleWebviewMessage(
     message: WebviewMessage,
-    formDefinition: FormDefinition
+    formDefinition: FormDefinition,
+    document: vscode.TextDocument,
+    webview: vscode.Webview
   ): Promise<void> {
     switch (message.type) {
       case MessageType.elementSelected:
         await this.handleElementSelection(message.elementId, formDefinition);
         break;
       case MessageType.elementUpdated:
-        await this.handleElementUpdate(message.element, formDefinition);
+        await this.handleElementUpdate(message.element, formDefinition, document, webview);
+        break;
+      case MessageType.propertyChanged:
+        await this.handlePropertyChange(message.elementId, message.propertyName, message.propertyValue, formDefinition, document, webview);
+        break;
+      case MessageType.elementAdded:
+        await this.handleElementAdd(message.element, message.parentId, formDefinition, document, webview);
+        break;
+      case MessageType.elementDeleted:
+        await this.handleElementDelete(message.elementId, formDefinition, document, webview);
         break;
     }
   }
@@ -197,15 +214,180 @@ export class FormEditorProvider implements vscode.CustomTextEditorProvider {
    */
   private async handleElementUpdate(
     element: FormElement | undefined,
-    _formDefinition: FormDefinition
+    formDefinition: FormDefinition,
+    document: vscode.TextDocument,
+    webview: vscode.Webview
   ): Promise<void> {
     if (!element) {
       return;
     }
 
-    // TODO: Implement element update logic
-    // This will be implemented in task 13
-    console.log('Element update:', element);
+    try {
+      // Find and update element in form definition
+      const existingElement = this.findElementById(formDefinition.elements, element.id);
+      
+      if (existingElement) {
+        // Update element properties
+        existingElement.name = element.name;
+        existingElement.type = element.type;
+        
+        // Update properties map
+        existingElement.properties.clear();
+        if (element.properties instanceof Map) {
+          element.properties.forEach((value, key) => {
+            existingElement.properties.set(key, value);
+          });
+        } else {
+          // Handle case where properties come as plain object from webview
+          Object.entries(element.properties).forEach(([key, value]) => {
+            existingElement.properties.set(key, value);
+          });
+        }
+
+        // Save form to file
+        await this.saveFormToFile(formDefinition, document);
+
+        // Update webview with latest form
+        this.updateWebview(webview, formDefinition);
+
+        // Update properties palette if element is selected
+        this.propertiesPalette.show(existingElement);
+      }
+    } catch (error) {
+      vscode.window.showErrorMessage(
+        `Failed to update element: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  }
+
+  /**
+   * Handle property change from properties palette
+   */
+  private async handlePropertyChange(
+    elementId: string | undefined,
+    propertyName: string | undefined,
+    propertyValue: unknown,
+    formDefinition: FormDefinition,
+    document: vscode.TextDocument,
+    webview: vscode.Webview
+  ): Promise<void> {
+    if (!elementId || !propertyName) {
+      return;
+    }
+
+    try {
+      // Find element in form
+      const element = this.findElementById(formDefinition.elements, elementId);
+
+      if (element) {
+        // Update property
+        element.properties.set(propertyName, propertyValue);
+
+        // Save form to file
+        await this.saveFormToFile(formDefinition, document);
+
+        // Update webview with latest form
+        this.updateWebview(webview, formDefinition);
+      }
+    } catch (error) {
+      vscode.window.showErrorMessage(
+        `Failed to update property: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  }
+
+  /**
+   * Handle element addition
+   */
+  private async handleElementAdd(
+    element: FormElement | undefined,
+    parentId: string | undefined,
+    formDefinition: FormDefinition,
+    document: vscode.TextDocument,
+    webview: vscode.Webview
+  ): Promise<void> {
+    if (!element) {
+      return;
+    }
+
+    try {
+      // Convert properties to Map if needed
+      const newElement: FormElement = {
+        ...element,
+        properties: element.properties instanceof Map 
+          ? element.properties 
+          : new Map(Object.entries(element.properties)),
+        children: [],
+        parent: null,
+      };
+
+      if (parentId) {
+        // Add to parent element
+        const parent = this.findElementById(formDefinition.elements, parentId);
+        if (parent) {
+          newElement.parent = parent;
+          parent.children.push(newElement);
+        }
+      } else {
+        // Add to root level
+        formDefinition.elements.push(newElement);
+      }
+
+      // Save form to file
+      await this.saveFormToFile(formDefinition, document);
+
+      // Update webview with latest form
+      this.updateWebview(webview, formDefinition);
+    } catch (error) {
+      vscode.window.showErrorMessage(
+        `Failed to add element: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  }
+
+  /**
+   * Handle element deletion
+   */
+  private async handleElementDelete(
+    elementId: string | undefined,
+    formDefinition: FormDefinition,
+    document: vscode.TextDocument,
+    webview: vscode.Webview
+  ): Promise<void> {
+    if (!elementId) {
+      return;
+    }
+
+    try {
+      // Find and remove element
+      const removed = this.removeElementById(formDefinition.elements, elementId);
+
+      if (removed) {
+        // Save form to file
+        await this.saveFormToFile(formDefinition, document);
+
+        // Update webview with latest form
+        this.updateWebview(webview, formDefinition);
+      }
+    } catch (error) {
+      vscode.window.showErrorMessage(
+        `Failed to delete element: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  }
+
+  /**
+   * Save form definition to file
+   */
+  private async saveFormToFile(
+    formDefinition: FormDefinition,
+    _document: vscode.TextDocument
+  ): Promise<void> {
+    // Save using configuration parser
+    await this.configurationParser.saveForm(formDefinition);
+
+    // Trigger document update (this will cause VS Code to reload the document)
+    // The document change event will be handled by the existing listener
   }
 
   /**
@@ -226,6 +408,27 @@ export class FormEditorProvider implements vscode.CustomTextEditorProvider {
     }
 
     return null;
+  }
+
+  /**
+   * Remove element by ID from element tree
+   * Returns true if element was found and removed
+   */
+  private removeElementById(elements: FormElement[], id: string): boolean {
+    for (let i = 0; i < elements.length; i++) {
+      if (elements[i].id === id) {
+        elements.splice(i, 1);
+        return true;
+      }
+
+      if (elements[i].children.length > 0) {
+        if (this.removeElementById(elements[i].children, id)) {
+          return true;
+        }
+      }
+    }
+
+    return false;
   }
 
   /**

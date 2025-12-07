@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { MetadataTreeProvider } from './providers/MetadataTreeProvider';
 import { PropertiesPaletteProvider } from './providers/PropertiesPaletteProvider';
 import { FormEditorProvider } from './providers/FormEditorProvider';
+import { SpreadsheetEditorProvider } from './providers/SpreadsheetEditorProvider';
 import { MetadataService } from './services/MetadataService';
 import { ValidationService } from './services/ValidationService';
 import { ConfigurationParser } from './services/ConfigurationParser';
@@ -12,6 +13,7 @@ let metadataService: MetadataService | undefined;
 let treeView: vscode.TreeView<MetadataNode> | undefined;
 let propertiesPalette: PropertiesPaletteProvider | undefined;
 let formEditorProvider: FormEditorProvider | undefined;
+let spreadsheetEditorProvider: SpreadsheetEditorProvider | undefined;
 
 /**
  * Extension activation function
@@ -51,6 +53,25 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   context.subscriptions.push(formEditorRegistration);
+
+  // Initialize spreadsheet editor provider
+  spreadsheetEditorProvider = new SpreadsheetEditorProvider(
+    context.extensionUri,
+    configurationParser
+  );
+
+  // Register spreadsheet editor provider
+  const spreadsheetEditorRegistration = vscode.window.registerCustomEditorProvider(
+    '1c-vscode-extension.spreadsheetEditor',
+    spreadsheetEditorProvider,
+    {
+      webviewOptions: {
+        retainContextWhenHidden: true,
+      },
+    }
+  );
+
+  context.subscriptions.push(spreadsheetEditorRegistration);
 
   // Create tree provider
   const treeProvider = new MetadataTreeProvider(metadataService);
@@ -520,5 +541,9 @@ export function deactivate(): void {
 
   if (formEditorProvider) {
     formEditorProvider = undefined;
+  }
+
+  if (spreadsheetEditorProvider) {
+    spreadsheetEditorProvider = undefined;
   }
 }
