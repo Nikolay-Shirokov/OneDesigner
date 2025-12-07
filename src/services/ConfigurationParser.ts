@@ -7,6 +7,7 @@ import { MetadataObject, createMetadataObject } from '../models/MetadataObject';
 import { FormDefinition, createFormDefinition, createFormElement, FormElement, FormAttribute, FormCommand } from '../models/FormDefinition';
 import { ModuleDefinition, createModuleDefinition } from '../models/ModuleDefinition';
 import { MetadataType, ModuleType, FormElementType } from '../types';
+import { performanceMonitor } from '../utils/performanceMonitor';
 
 /**
  * Parsing context for error reporting
@@ -33,10 +34,19 @@ export class ParsingError extends Error {
 
 /**
  * Configuration Parser Service
- * Parses 1C configuration XML files
+ * Parses 1C configuration XML files with caching
  */
 export class ConfigurationParser {
   private xmlParser: XMLParser;
+  
+  // Cache for parsed files to avoid re-parsing
+  private parseCache: Map<string, { data: unknown; timestamp: number }> = new Map();
+  
+  // Cache TTL in milliseconds (5 minutes)
+  private readonly CACHE_TTL = 5 * 60 * 1000;
+  
+  // Maximum cache size
+  private readonly MAX_CACHE_SIZE = 100;
 
   constructor() {
     // Configure XML parser
@@ -51,9 +61,63 @@ export class ConfigurationParser {
   }
 
   /**
+   * Clear parse cache
+   */
+  clearCache(): void {
+    this.parseCache.clear();
+  }
+
+  /**
+   * Clear cache entry for specific file
+   */
+  clearCacheEntry(filePath: string): void {
+    this.parseCache.delete(filePath);
+  }
+
+  /**
+   * Get cached parse result if available and not expired
+   */
+  private getCachedParse(filePath: string): unknown | null {
+    const cached = this.parseCache.get(filePath);
+    
+    if (!cached) {
+      return null;
+    }
+
+    // Check if cache entry is expired
+    const now = Date.now();
+    if (now - cached.timestamp > this.CACHE_TTL) {
+      this.parseCache.delete(filePath);
+      return null;
+    }
+
+    return cached.data;
+  }
+
+  /**
+   * Store parse result in cache
+   */
+  private setCachedParse(filePath: string, data: unknown): void {
+    // Evict oldest entries if cache is full
+    if (this.parseCache.size >= this.MAX_CACHE_SIZE) {
+      const firstKey = this.parseCache.keys().next().value as string | undefined;
+      if (firstKey) {
+        this.parseCache.delete(firstKey);
+      }
+    }
+
+    this.parseCache.set(filePath, {
+      data,
+      timestamp: Date.now(),
+    });
+  }
+
+  /**
    * Parse entire configuration from root path
    */
   async parseConfiguration(rootPath: string): Promise<Configuration> {
+    performanceMonitor.startTimer('parseConfiguration');
+    
     const context: ParsingContext = {
       filePath: path.join(rootPath, 'Configuration.xml'),
     };
@@ -87,8 +151,11 @@ export class ConfigurationParser {
       // Parse metadata objects from subdirectories
       await this.parseMetadataObjects(rootPath, configuration);
 
+      performanceMonitor.endTimer('parseConfiguration');
       return configuration;
     } catch (error) {
+      performanceMonitor.endTimer('parseConfiguration');
+      
       if (error instanceof ParsingError) {
         throw error;
       }
@@ -110,22 +177,33 @@ export class ConfigurationParser {
         throw new ParsingError(`File not found: ${filePath}`, context);
       }
 
-      const content = await this.readFileWithEncoding(filePath);
-      const data = this.xmlParser.parse(content);
+      // Check cache first
+      let data = this.getCachedParse(filePath);
+      
+      if (!data) {
+        const content = await this.readFileWithEncoding(filePath);
+        data = this.xmlParser.parse(content);
+        
+        // Cache the parsed data
+        this.setCachedParse(filePath, data);
+      }
+
+      // Cast to expected type
+      const parsedData = data as Record<string, unknown>;
 
       // Determine metadata type from file path or content
-      const metadataType = this.determineMetadataType(filePath, data);
+      const metadataType = this.determineMetadataType(filePath, parsedData);
       context.objectType = metadataType;
 
       // Extract object name
-      const objectName = this.extractObjectName(data, filePath);
+      const objectName = this.extractObjectName(parsedData, filePath);
 
       // Create metadata object
       const id = this.generateObjectId(metadataType, objectName);
       const metadataObject = createMetadataObject(id, objectName, metadataType, filePath);
 
       // Parse properties
-      this.parseObjectProperties(data, metadataObject);
+      this.parseObjectProperties(parsedData, metadataObject);
 
       // Find associated modules and forms
       await this.findAssociatedFiles(filePath, metadataObject);
@@ -153,29 +231,41 @@ export class ConfigurationParser {
         throw new ParsingError(`Form file not found: ${filePath}`, context);
       }
 
-      const content = await this.readFileWithEncoding(filePath);
-      const data = this.xmlParser.parse(content);
+      // Check cache first
+      let data = this.getCachedParse(filePath);
+      
+      if (!data) {
+        const content = await this.readFileWithEncoding(filePath);
+        data = this.xmlParser.parse(content);
+        
+        // Cache the parsed data
+        this.setCachedParse(filePath, data);
+      }
+
+      // Cast to expected type
+      const parsedData = data as Record<string, unknown>;
 
       // Extract form name
-      const formName = this.extractFormName(data, filePath);
+      const formName = this.extractFormName(parsedData, filePath);
       const formId = this.generateFormId(formName);
 
       // Create form definition
       const formDefinition = createFormDefinition(formId, formName, filePath);
 
       // Parse form elements
-      if (data.Form?.ChildItems) {
-        formDefinition.elements = this.parseFormElements(data.Form.ChildItems);
+      const formData = parsedData.Form as Record<string, unknown> | undefined;
+      if (formData?.ChildItems) {
+        formDefinition.elements = this.parseFormElements(formData.ChildItems);
       }
 
       // Parse form attributes
-      if (data.Form?.Attributes) {
-        formDefinition.attributes = this.parseFormAttributes(data.Form.Attributes);
+      if (formData?.Attributes) {
+        formDefinition.attributes = this.parseFormAttributes(formData.Attributes);
       }
 
       // Parse form commands
-      if (data.Form?.Commands) {
-        formDefinition.commands = this.parseFormCommands(data.Form.Commands);
+      if (formData?.Commands) {
+        formDefinition.commands = this.parseFormCommands(formData.Commands);
       }
 
       return formDefinition;

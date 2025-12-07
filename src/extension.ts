@@ -12,6 +12,7 @@ import { ErrorHandlerService } from './services/ErrorHandlerService';
 import { MetadataNode } from './models/MetadataNode';
 import { MetadataObject } from './models/MetadataObject';
 import { initializeIconProvider } from './utils/iconProvider';
+import { performanceMonitor } from './utils/performanceMonitor';
 
 let metadataService: MetadataService | undefined;
 let treeView: vscode.TreeView<MetadataNode> | undefined;
@@ -227,6 +228,43 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   context.subscriptions.push(showPropertiesCommand);
+
+  // Register performance metrics command
+  const showPerformanceMetricsCommand = vscode.commands.registerCommand(
+    '1c-vscode-extension.showPerformanceMetrics',
+    () => {
+      const summary = performanceMonitor.getSummary();
+      
+      // Format summary as readable text
+      let message = '=== Performance Metrics ===\n\n';
+      
+      for (const [name, stats] of Object.entries(summary)) {
+        message += `${name}:\n`;
+        message += `  Calls: ${stats.count}\n`;
+        message += `  Avg Duration: ${stats.avgDuration.toFixed(2)}ms\n`;
+        message += `  Total Duration: ${stats.totalDuration.toFixed(2)}ms\n\n`;
+      }
+      
+      // Show in output channel
+      const outputChannel = vscode.window.createOutputChannel('1C Performance Metrics');
+      outputChannel.clear();
+      outputChannel.appendLine(message);
+      outputChannel.show();
+    }
+  );
+
+  context.subscriptions.push(showPerformanceMetricsCommand);
+
+  // Register clear performance metrics command
+  const clearPerformanceMetricsCommand = vscode.commands.registerCommand(
+    '1c-vscode-extension.clearPerformanceMetrics',
+    () => {
+      performanceMonitor.clear();
+      vscode.window.showInformationMessage('Performance metrics cleared');
+    }
+  );
+
+  context.subscriptions.push(clearPerformanceMetricsCommand);
 
   // Load configuration if workspace is open
   if (vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length > 0) {

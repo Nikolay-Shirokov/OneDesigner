@@ -103,7 +103,7 @@ export function metadataNodeToTreeItem(node: MetadataNode): vscode.TreeItem {
 
 /**
  * Metadata Tree Data Provider for VS Code
- * Provides tree view for 1C configuration metadata
+ * Provides tree view for 1C configuration metadata with lazy loading
  */
 export class MetadataTreeProvider implements vscode.TreeDataProvider<MetadataNode> {
   private _onDidChangeTreeData: vscode.EventEmitter<MetadataNode | undefined | null | void> = 
@@ -113,6 +113,12 @@ export class MetadataTreeProvider implements vscode.TreeDataProvider<MetadataNod
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private metadataService: any; // Will be injected
+  
+  // Cache for loaded children to avoid recomputing
+  private childrenCache: Map<string, MetadataNode[]> = new Map();
+  
+  // Track which nodes have been expanded
+  private expandedNodes: Set<string> = new Set();
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   constructor(metadataService?: any) {
@@ -131,7 +137,18 @@ export class MetadataTreeProvider implements vscode.TreeDataProvider<MetadataNod
    * Refresh the tree view
    */
   refresh(): void {
+    // Clear caches on refresh
+    this.childrenCache.clear();
     this._onDidChangeTreeData.fire();
+  }
+
+  /**
+   * Refresh specific node
+   */
+  refreshNode(node: MetadataNode): void {
+    // Clear cache for this node
+    this.childrenCache.delete(node.id);
+    this._onDidChangeTreeData.fire(node);
   }
 
   /**
@@ -142,7 +159,7 @@ export class MetadataTreeProvider implements vscode.TreeDataProvider<MetadataNod
   }
 
   /**
-   * Get children for a node
+   * Get children for a node with lazy loading
    * If element is undefined, returns root nodes
    */
   async getChildren(element?: MetadataNode): Promise<MetadataNode[]> {
@@ -153,10 +170,50 @@ export class MetadataTreeProvider implements vscode.TreeDataProvider<MetadataNod
 
     // If no element, return root level nodes
     if (!element) {
-      return this.metadataService.getMetadataTree();
+      // Check cache first
+      const cacheKey = '__root__';
+      if (this.childrenCache.has(cacheKey)) {
+        return this.childrenCache.get(cacheKey)!;
+      }
+
+      const rootNodes = this.metadataService.getMetadataTree();
+      this.childrenCache.set(cacheKey, rootNodes);
+      return rootNodes;
     }
 
-    // Return children of the element
+    // Check cache for this node
+    if (this.childrenCache.has(element.id)) {
+      return this.childrenCache.get(element.id)!;
+    }
+
+    // Mark node as expanded
+    this.expandedNodes.add(element.id);
+
+    // Lazy load children
+    const children = await this.loadChildren(element);
+    
+    // Cache the result
+    this.childrenCache.set(element.id, children);
+    
+    return children;
+  }
+
+  /**
+   * Lazy load children for a node
+   */
+  private async loadChildren(element: MetadataNode): Promise<MetadataNode[]> {
+    // If children are already loaded in the node, return them
+    if (element.children && element.children.length > 0) {
+      return element.children;
+    }
+
+    // For nodes that need dynamic loading, delegate to metadata service
+    // This allows the service to load children on-demand
+    if (this.metadataService.getNodeChildren) {
+      return await this.metadataService.getNodeChildren(element);
+    }
+
+    // Fallback to existing children
     return element.children || [];
   }
 
@@ -167,5 +224,20 @@ export class MetadataTreeProvider implements vscode.TreeDataProvider<MetadataNod
     // This is optional but can help VS Code better understand the tree structure
     // For now, we don't track parents, but this could be added if needed
     return undefined;
+  }
+
+  /**
+   * Clear cache for specific node
+   */
+  clearNodeCache(nodeId: string): void {
+    this.childrenCache.delete(nodeId);
+  }
+
+  /**
+   * Clear all caches
+   */
+  clearAllCaches(): void {
+    this.childrenCache.clear();
+    this.expandedNodes.clear();
   }
 }

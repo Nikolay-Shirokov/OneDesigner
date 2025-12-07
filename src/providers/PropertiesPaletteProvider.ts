@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { MetadataObject } from '../models/MetadataObject';
 import { PropertyDefinition, ValidationResult } from '../models/PropertyDefinition';
 import { PropertyType } from '../types';
+import { debounce } from '../utils/performanceOptimizations';
 
 /**
  * Represents an object that can have properties displayed in the palette
@@ -55,6 +56,9 @@ export class PropertiesPaletteProvider {
   private readonly extensionUri: vscode.Uri;
   private readonly validationService: IValidationService;
   private readonly configurationParser: IConfigurationParser;
+  
+  // Debounced update function to batch UI updates
+  private debouncedUpdate: (properties: PropertyDefinition[]) => void;
 
   constructor(
     extensionUri: vscode.Uri,
@@ -64,6 +68,11 @@ export class PropertiesPaletteProvider {
     this.extensionUri = extensionUri;
     this.validationService = validationService;
     this.configurationParser = configurationParser;
+    
+    // Create debounced update function (150ms delay)
+    this.debouncedUpdate = debounce((properties: PropertyDefinition[]) => {
+      this.sendUpdateToWebview(properties);
+    }, 150);
   }
 
   /**
@@ -124,9 +133,21 @@ export class PropertiesPaletteProvider {
   }
 
   /**
-   * Update properties displayed in the palette
+   * Update properties displayed in the palette (debounced)
    */
   public updateProperties(properties: PropertyDefinition[]): void {
+    if (!this.panel) {
+      return;
+    }
+
+    // Use debounced update to batch rapid changes
+    this.debouncedUpdate(properties);
+  }
+
+  /**
+   * Send update message to webview (internal, non-debounced)
+   */
+  private sendUpdateToWebview(properties: PropertyDefinition[]): void {
     if (!this.panel) {
       return;
     }
@@ -401,29 +422,69 @@ export class PropertiesPaletteProvider {
         categories[prop.category].push(prop);
       });
       
+      // Use document fragment for better performance
+      const fragment = document.createDocumentFragment();
+      
       // Render categories
-      let html = '';
       for (const [category, props] of Object.entries(categories)) {
         const isCollapsed = collapsedCategories.has(category);
         const icon = isCollapsed ? '▶' : '▼';
         
-        html += \`
-          <div class="category">
-            <div class="category-header" onclick="toggleCategory('\${category}')">
-              <span class="category-icon">\${icon}</span>
-              <span>\${category}</span>
-            </div>
-            <div class="category-content \${isCollapsed ? 'collapsed' : ''}" id="category-\${category}">
+        const categoryDiv = document.createElement('div');
+        categoryDiv.className = 'category';
+        
+        const headerDiv = document.createElement('div');
+        headerDiv.className = 'category-header';
+        headerDiv.onclick = () => toggleCategory(category);
+        headerDiv.innerHTML = \`
+          <span class="category-icon">\${icon}</span>
+          <span>\${category}</span>
         \`;
         
+        const contentDiv = document.createElement('div');
+        contentDiv.className = \`category-content \${isCollapsed ? 'collapsed' : ''}\`;
+        contentDiv.id = \`category-\${category}\`;
+        
+        // Render properties in this category
         props.forEach(prop => {
-          html += renderProperty(prop);
+          const propElement = createPropertyElement(prop);
+          contentDiv.appendChild(propElement);
         });
         
-        html += '</div></div>';
+        categoryDiv.appendChild(headerDiv);
+        categoryDiv.appendChild(contentDiv);
+        fragment.appendChild(categoryDiv);
       }
       
-      root.innerHTML = html;
+      root.innerHTML = '';
+      root.appendChild(fragment);
+    }
+    
+    function createPropertyElement(prop) {
+      const row = document.createElement('div');
+      row.className = 'property-row';
+      
+      const nameDiv = document.createElement('div');
+      nameDiv.className = 'property-name';
+      nameDiv.textContent = prop.name;
+      
+      const valueDiv = document.createElement('div');
+      valueDiv.className = 'property-value';
+      
+      const input = document.createElement('input');
+      input.type = getInputType(prop.type);
+      input.className = 'property-input';
+      input.value = formatValue(prop.value);
+      if (prop.readonly) {
+        input.readOnly = true;
+      }
+      input.onchange = () => handlePropertyChange(prop.name, input.value, prop.type);
+      
+      valueDiv.appendChild(input);
+      row.appendChild(nameDiv);
+      row.appendChild(valueDiv);
+      
+      return row;
     }
     
     function renderProperty(prop) {

@@ -18,9 +18,42 @@ export class MetadataService {
   private fileWatcher: FileSystemWatcherService | null = null;
   private rootPath: string | null = null;
   private refreshCallback: (() => void) | null = null;
+  
+  // Cache for node children to support lazy loading
+  private nodeChildrenCache: Map<string, MetadataNode[]> = new Map();
 
   constructor() {
     this.parser = new ConfigurationParser();
+  }
+
+  /**
+   * Get children for a specific node (supports lazy loading)
+   */
+  async getNodeChildren(node: MetadataNode): Promise<MetadataNode[]> {
+    // Check cache first
+    if (this.nodeChildrenCache.has(node.id)) {
+      return this.nodeChildrenCache.get(node.id)!;
+    }
+
+    // If node already has children loaded, return them
+    if (node.children && node.children.length > 0) {
+      this.nodeChildrenCache.set(node.id, node.children);
+      return node.children;
+    }
+
+    // For nodes that need dynamic loading, load them here
+    // This is where we could implement on-demand loading of large subtrees
+    const children = node.children || [];
+    this.nodeChildrenCache.set(node.id, children);
+    
+    return children;
+  }
+
+  /**
+   * Clear node children cache
+   */
+  clearNodeChildrenCache(): void {
+    this.nodeChildrenCache.clear();
   }
 
   /**
@@ -126,6 +159,7 @@ export class MetadataService {
     }
 
     this.metadataCache.clear();
+    this.nodeChildrenCache.clear();
 
     // Cache all metadata objects
     const collections = [

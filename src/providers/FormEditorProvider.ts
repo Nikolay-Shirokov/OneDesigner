@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { FormDefinition, FormElement } from '../models/FormDefinition';
 import { ConfigurationParser } from '../services/ConfigurationParser';
 import { PropertiesPaletteProvider } from './PropertiesPaletteProvider';
+import { debounce } from '../utils/performanceOptimizations';
 
 /**
  * Message types for webview communication
@@ -45,6 +46,9 @@ export class FormEditorProvider implements vscode.CustomTextEditorProvider {
   private readonly configurationParser: ConfigurationParser;
   private readonly propertiesPalette: PropertiesPaletteProvider;
   private readonly extensionUri: vscode.Uri;
+  
+  // Debounced webview update function
+  private debouncedWebviewUpdate: Map<vscode.Webview, (form: FormDefinition) => void> = new Map();
 
   constructor(
     extensionUri: vscode.Uri,
@@ -54,6 +58,21 @@ export class FormEditorProvider implements vscode.CustomTextEditorProvider {
     this.extensionUri = extensionUri;
     this.configurationParser = configurationParser;
     this.propertiesPalette = propertiesPalette;
+  }
+
+  /**
+   * Get or create debounced update function for a webview
+   */
+  private getDebouncedUpdate(webview: vscode.Webview): (form: FormDefinition) => void {
+    if (!this.debouncedWebviewUpdate.has(webview)) {
+      const debouncedFn = debounce((form: FormDefinition) => {
+        this.sendUpdateToWebview(webview, form);
+      }, 150);
+      
+      this.debouncedWebviewUpdate.set(webview, debouncedFn);
+    }
+    
+    return this.debouncedWebviewUpdate.get(webview)!;
   }
 
   /**
@@ -118,9 +137,18 @@ export class FormEditorProvider implements vscode.CustomTextEditorProvider {
   }
 
   /**
-   * Update webview with form data
+   * Update webview with form data (debounced)
    */
   private updateWebview(webview: vscode.Webview, form: FormDefinition): void {
+    // Use debounced update to batch rapid changes
+    const debouncedUpdate = this.getDebouncedUpdate(webview);
+    debouncedUpdate(form);
+  }
+
+  /**
+   * Send update to webview (internal, non-debounced)
+   */
+  private sendUpdateToWebview(webview: vscode.Webview, form: FormDefinition): void {
     // Remove circular references (parent) before sending to webview
     const serializableForm = this.removeCircularReferences(form);
     
@@ -726,10 +754,14 @@ export class FormEditorProvider implements vscode.CustomTextEditorProvider {
         return;
       }
 
-      container.innerHTML = '';
+      // Use document fragment for better performance
+      const fragment = document.createDocumentFragment();
       formDefinition.elements.forEach(element => {
-        container.appendChild(createTreeNode(element));
+        fragment.appendChild(createTreeNode(element));
       });
+      
+      container.innerHTML = '';
+      container.appendChild(fragment);
     }
 
     function createTreeNode(element) {
@@ -790,9 +822,13 @@ export class FormEditorProvider implements vscode.CustomTextEditorProvider {
       container.innerHTML = '<div class="layout-container" id="layout-root"></div>';
       const layoutRoot = document.getElementById('layout-root');
 
+      // Use document fragment for better performance
+      const fragment = document.createDocumentFragment();
       formDefinition.elements.forEach(element => {
-        layoutRoot.appendChild(createLayoutElement(element));
+        fragment.appendChild(createLayoutElement(element));
       });
+      
+      layoutRoot.appendChild(fragment);
     }
 
     function createLayoutElement(element) {
