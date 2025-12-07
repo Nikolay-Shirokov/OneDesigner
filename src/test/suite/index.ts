@@ -1,8 +1,14 @@
 import * as path from 'path';
 import Mocha from 'mocha';
 import { glob } from 'glob';
+import { initializeIconProvider } from '../../utils/iconProvider';
 
 export async function run(): Promise<void> {
+  // Initialize icon provider for tests
+  // Use the extension root path (3 levels up from this file: test/suite/index.ts -> test -> src -> root)
+  const extensionPath = path.resolve(__dirname, '../../..');
+  initializeIconProvider(extensionPath);
+
   // Create the mocha test
   const mocha = new Mocha({
     ui: 'bdd',

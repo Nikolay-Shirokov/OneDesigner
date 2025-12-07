@@ -11,6 +11,7 @@ import { FileSystemWatcherService } from './services/FileSystemWatcherService';
 import { ErrorHandlerService } from './services/ErrorHandlerService';
 import { MetadataNode } from './models/MetadataNode';
 import { MetadataObject } from './models/MetadataObject';
+import { initializeIconProvider } from './utils/iconProvider';
 
 let metadataService: MetadataService | undefined;
 let treeView: vscode.TreeView<MetadataNode> | undefined;
@@ -28,6 +29,10 @@ let errorHandler: ErrorHandlerService | undefined;
  */
 export function activate(context: vscode.ExtensionContext): void {
   console.log('1C Configuration Tools extension is now active');
+
+  // Initialize icon provider
+  // Requirement 10.1, 10.4: Initialize custom SVG icons for metadata types
+  initializeIconProvider(context.extensionPath);
 
   // Initialize core services
   metadataService = new MetadataService();

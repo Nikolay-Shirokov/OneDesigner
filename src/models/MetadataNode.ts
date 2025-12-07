@@ -1,8 +1,8 @@
+import * as vscode from 'vscode';
 import { MetadataType } from '../types';
 
 // Type-only imports to avoid runtime dependency on vscode
 type ThemeIcon = { id: string };
-type Uri = { fsPath: string; scheme: string };
 
 /**
  * Collapsible state enum (mirrors vscode.TreeItemCollapsibleState)
@@ -27,7 +27,7 @@ export interface MetadataNode {
   type: MetadataType;
   
   /** Icon path */
-  iconPath: ThemeIcon | string;
+  iconPath: ThemeIcon | string | vscode.Uri;
   
   /** Collapsible state */
   collapsibleState: TreeItemCollapsibleState;
@@ -36,7 +36,7 @@ export interface MetadataNode {
   children?: MetadataNode[];
   
   /** Resource URI */
-  resourceUri?: Uri;
+  resourceUri?: vscode.Uri;
   
   /** Context value for context menu */
   contextValue?: string;
@@ -50,7 +50,7 @@ export function createMetadataNode(
   label: string,
   type: MetadataType,
   collapsibleState: TreeItemCollapsibleState = TreeItemCollapsibleState.None,
-  iconPath?: ThemeIcon | string
+  iconPath?: ThemeIcon | string | vscode.Uri
 ): MetadataNode {
   return {
     id,

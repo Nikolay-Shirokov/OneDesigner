@@ -5,6 +5,7 @@ import { MetadataNode, createMetadataNode, TreeItemCollapsibleState } from '../m
 import { MetadataType } from '../types';
 import { ConfigurationParser } from './ConfigurationParser';
 import { FileSystemWatcherService } from './FileSystemWatcherService';
+import { getIconProvider } from '../utils/iconProvider';
 
 /**
  * Metadata Service
@@ -55,12 +56,13 @@ export class MetadataService {
       return [];
     }
 
+    const iconProvider = getIconProvider();
     const rootNode = createMetadataNode(
       'root',
       this.configuration.name,
       MetadataType.Configuration,
       TreeItemCollapsibleState.Expanded,
-      { id: 'package' }
+      iconProvider.getMetadataIconUri(MetadataType.Configuration)
     );
 
     // Build tree structure - all nodes should be children of root
@@ -391,12 +393,13 @@ export class MetadataService {
     objects: MetadataObject[],
     groupType: MetadataType
   ): MetadataNode {
+    const iconProvider = getIconProvider();
     const groupNode = createMetadataNode(
       id,
       label,
       groupType,
       TreeItemCollapsibleState.Collapsed,
-      { id: this.getIconIdForType(groupType) }
+      iconProvider.getMetadataIconUri(groupType)
     );
 
     groupNode.children = objects.map(obj => {
@@ -409,7 +412,7 @@ export class MetadataService {
         obj.name,
         obj.type,
         hasChildren ? TreeItemCollapsibleState.Collapsed : TreeItemCollapsibleState.None,
-        { id: this.getIconIdForType(obj.type) }
+        iconProvider.getMetadataIconUri(obj.type)
       );
 
       // Set context value based on module count

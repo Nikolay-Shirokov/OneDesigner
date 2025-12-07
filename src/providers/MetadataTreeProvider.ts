@@ -1,36 +1,43 @@
 import * as vscode from 'vscode';
 import { MetadataNode, TreeItemCollapsibleState } from '../models';
 import { MetadataType } from '../types';
+import { getIconProvider } from '../utils/iconProvider';
 
 /**
- * Maps metadata types to VS Code theme icons
+ * Maps metadata types to custom SVG icons
  */
-export function getIconForMetadataType(type: MetadataType): vscode.ThemeIcon {
-  const iconMap: Record<MetadataType, string> = {
-    [MetadataType.Configuration]: 'package',
-    [MetadataType.CommonModule]: 'file-code',
-    [MetadataType.Subsystem]: 'folder',
-    [MetadataType.Role]: 'shield',
-    [MetadataType.Catalog]: 'book',
-    [MetadataType.Document]: 'file-text',
-    [MetadataType.DocumentJournal]: 'notebook',
-    [MetadataType.Enum]: 'list-ordered',
-    [MetadataType.Report]: 'graph',
-    [MetadataType.DataProcessor]: 'gear',
-    [MetadataType.ChartOfCharacteristicTypes]: 'type-hierarchy',
-    [MetadataType.ChartOfAccounts]: 'credit-card',
-    [MetadataType.ChartOfCalculationTypes]: 'calculator',
-    [MetadataType.InformationRegister]: 'database',
-    [MetadataType.AccumulationRegister]: 'archive',
-    [MetadataType.AccountingRegister]: 'table',
-    [MetadataType.CalculationRegister]: 'symbol-numeric',
-    [MetadataType.BusinessProcess]: 'workflow',
-    [MetadataType.Task]: 'checklist',
-    [MetadataType.ExternalDataSource]: 'plug',
-  };
-
-  const iconId = iconMap[type] || 'file';
-  return new vscode.ThemeIcon(iconId);
+export function getIconForMetadataType(type: MetadataType): vscode.Uri {
+  try {
+    const iconProvider = getIconProvider();
+    return iconProvider.getMetadataIconUri(type);
+  } catch (error) {
+    // Fallback to theme icon if icon provider not initialized
+    console.warn('Icon provider not initialized, using theme icons', error);
+    const iconMap: Record<MetadataType, string> = {
+      [MetadataType.Configuration]: 'package',
+      [MetadataType.CommonModule]: 'file-code',
+      [MetadataType.Subsystem]: 'folder',
+      [MetadataType.Role]: 'shield',
+      [MetadataType.Catalog]: 'book',
+      [MetadataType.Document]: 'file-text',
+      [MetadataType.DocumentJournal]: 'notebook',
+      [MetadataType.Enum]: 'list-ordered',
+      [MetadataType.Report]: 'graph',
+      [MetadataType.DataProcessor]: 'gear',
+      [MetadataType.ChartOfCharacteristicTypes]: 'type-hierarchy',
+      [MetadataType.ChartOfAccounts]: 'credit-card',
+      [MetadataType.ChartOfCalculationTypes]: 'calculator',
+      [MetadataType.InformationRegister]: 'database',
+      [MetadataType.AccumulationRegister]: 'archive',
+      [MetadataType.AccountingRegister]: 'table',
+      [MetadataType.CalculationRegister]: 'symbol-numeric',
+      [MetadataType.BusinessProcess]: 'workflow',
+      [MetadataType.Task]: 'checklist',
+      [MetadataType.ExternalDataSource]: 'plug',
+    };
+    const iconId = iconMap[type] || 'file';
+    return vscode.Uri.parse(`vscode-icon:${iconId}`);
+  }
 }
 
 /**
@@ -52,7 +59,10 @@ export function toVSCodeCollapsibleState(state: TreeItemCollapsibleState): vscod
 /**
  * Converts our icon path to vscode icon
  */
-export function toVSCodeIcon(iconPath: { id: string } | string): vscode.ThemeIcon | string {
+export function toVSCodeIcon(iconPath: { id: string } | string | vscode.Uri): vscode.ThemeIcon | vscode.Uri | string {
+  if (iconPath instanceof vscode.Uri) {
+    return iconPath;
+  }
   if (typeof iconPath === 'string') {
     return iconPath;
   }

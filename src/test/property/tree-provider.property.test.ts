@@ -154,7 +154,8 @@ describe('Metadata Tree Provider Property-Based Tests', () => {
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
               expect(node.iconPath).to.satisfy((icon: any) => {
                 return (typeof icon === 'string' && icon.length > 0) ||
-                       (typeof icon === 'object' && icon.id && icon.id.length > 0);
+                       (typeof icon === 'object' && icon.id && icon.id.length > 0) ||
+                       (typeof icon === 'object' && icon.fsPath && icon.fsPath.length > 0);
               });
               
               // Check children recursively
