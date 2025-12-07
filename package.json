@@ -140,7 +140,8 @@
     "watch-tests": "tsc -p . -w --outDir out",
     "pretest": "npm run compile-tests && npm run compile && npm run lint",
     "lint": "eslint src --ext ts",
-    "test": "node ./out/test/runTest.js"
+    "test": "node ./out/test/runTest.js",
+    "test:utf8": "chcp 65001 >nul 2>&1 && npm test"
   },
   "devDependencies": {
     "@types/chai": "^4.3.11",

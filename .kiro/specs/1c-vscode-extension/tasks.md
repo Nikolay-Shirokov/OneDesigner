@@ -189,7 +189,7 @@
   - **Property 10: Синхронизация изменений формы**
   - **Validates: Requirements 5.4**
 
-- [x] 13.2 Написать property тест для синхронизации структуры
+- [ ] 13.2 Написать property тест для синхронизации структуры
 
   - **Property 11: Синхронизация структуры формы**
   - **Validates: Requirements 5.5**
@@ -331,7 +331,7 @@
   - Оптимизировать коммуникацию между extension host и webview
   - _Requirements: все_
 
-- [ ] 23. Финальный Checkpoint - Убедиться, что все тесты проходят
+- [x] 23. Финальный Checkpoint - Убедиться, что все тесты проходят
 
   - Ensure all tests pass, ask the user if questions arise.
 

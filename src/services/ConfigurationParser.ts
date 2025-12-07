@@ -732,10 +732,20 @@ export class ConfigurationParser {
 
           const element = createFormElement(elementId, elementType, elementName, parent);
 
-          // Parse properties
+          // Parse properties from nested Properties node (if exists)
           const props = itemObj.Properties as Record<string, unknown> | undefined;
           if (props) {
             for (const [key, value] of Object.entries(props)) {
+              element.properties.set(key, value);
+            }
+          }
+
+          // Also parse properties directly from the element level
+          // This allows custom properties to be stored at the element level
+          for (const [key, value] of Object.entries(itemObj)) {
+            // Skip special keys and already processed properties
+            if (key !== '@_name' && key !== '@_id' && key !== 'name' && key !== 'id' && 
+                key !== 'Properties' && key !== 'ChildItems' && key !== '#text') {
               element.properties.set(key, value);
             }
           }
@@ -764,10 +774,20 @@ export class ConfigurationParser {
 
         const element = createFormElement(elementId, elementType, elementName, parent);
 
-        // Parse properties
+        // Parse properties from nested Properties node (if exists)
         const props = itemObj.Properties as Record<string, unknown> | undefined;
         if (props) {
           for (const [key, value] of Object.entries(props)) {
+            element.properties.set(key, value);
+          }
+        }
+
+        // Also parse properties directly from the element level
+        // This allows custom properties to be stored at the element level
+        for (const [key, value] of Object.entries(itemObj)) {
+          // Skip special keys and already processed properties
+          if (key !== '@_name' && key !== '@_id' && key !== 'name' && key !== 'id' && 
+              key !== 'Properties' && key !== 'ChildItems' && key !== '#text' && key !== '@_type' && key !== 'type') {
             element.properties.set(key, value);
           }
         }
@@ -1001,6 +1021,9 @@ export class ConfigurationParser {
           }
         });
       });
+
+      // Clear cache for this file so next parse will read the updated content
+      this.parseCache.delete(metadataObject.filePath);
     } catch (error) {
       if (error instanceof ParsingError) {
         throw error;
@@ -1072,6 +1095,9 @@ export class ConfigurationParser {
           }
         });
       });
+
+      // Clear cache for this file so next parse will read the updated content
+      this.parseCache.delete(formDefinition.filePath);
     } catch (error) {
       if (error instanceof ParsingError) {
         throw error;
@@ -1101,14 +1127,11 @@ export class ConfigurationParser {
         '@_id': element.id,
       };
 
-      // Add properties
-      if (element.properties.size > 0) {
-        const props: Record<string, unknown> = {};
-        element.properties.forEach((value, key) => {
-          props[key] = value;
-        });
-        serializedElement.Properties = props;
-      }
+      // Add all properties at element level
+      // This ensures custom properties round-trip correctly
+      element.properties.forEach((value, key) => {
+        serializedElement[key] = value;
+      });
 
       // Add children recursively
       if (element.children.length > 0) {
@@ -1551,6 +1574,9 @@ export class ConfigurationParser {
           }
         });
       });
+
+      // Clear cache for this file so next parse will read the updated content
+      this.parseCache.delete(spreadsheetDoc.filePath);
     } catch (error) {
       if (error instanceof ParsingError) {
         throw error;
