@@ -3,6 +3,7 @@ import { MetadataTreeProvider } from './providers/MetadataTreeProvider';
 import { PropertiesPaletteProvider } from './providers/PropertiesPaletteProvider';
 import { FormEditorProvider } from './providers/FormEditorProvider';
 import { SpreadsheetEditorProvider } from './providers/SpreadsheetEditorProvider';
+import { QueryBuilderProvider } from './providers/QueryBuilderProvider';
 import { MetadataService } from './services/MetadataService';
 import { ValidationService } from './services/ValidationService';
 import { ConfigurationParser } from './services/ConfigurationParser';
@@ -14,6 +15,7 @@ let treeView: vscode.TreeView<MetadataNode> | undefined;
 let propertiesPalette: PropertiesPaletteProvider | undefined;
 let formEditorProvider: FormEditorProvider | undefined;
 let spreadsheetEditorProvider: SpreadsheetEditorProvider | undefined;
+let queryBuilderProvider: QueryBuilderProvider | undefined;
 
 /**
  * Extension activation function
@@ -72,6 +74,26 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   context.subscriptions.push(spreadsheetEditorRegistration);
+
+  // Initialize query builder provider
+  queryBuilderProvider = new QueryBuilderProvider(
+    context.extensionUri,
+    metadataService
+  );
+
+  // Register command to open query builder
+  const openQueryBuilderCommand = vscode.commands.registerCommand(
+    '1c-vscode-extension.openQueryBuilder',
+    () => {
+      if (queryBuilderProvider) {
+        queryBuilderProvider.show();
+      } else {
+        vscode.window.showErrorMessage('Query builder not initialized');
+      }
+    }
+  );
+
+  context.subscriptions.push(openQueryBuilderCommand);
 
   // Create tree provider
   const treeProvider = new MetadataTreeProvider(metadataService);
@@ -545,5 +567,10 @@ export function deactivate(): void {
 
   if (spreadsheetEditorProvider) {
     spreadsheetEditorProvider = undefined;
+  }
+
+  if (queryBuilderProvider) {
+    queryBuilderProvider.hide();
+    queryBuilderProvider = undefined;
   }
 }

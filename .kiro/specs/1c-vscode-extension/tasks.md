@@ -234,7 +234,7 @@
 
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 17. Реализовать Query Builder Provider
+- [x] 17. Реализовать Query Builder Provider
 
   - Создать QueryBuilderProvider класс с webview
   - Создать React компонент для визуального построения запросов
@@ -242,12 +242,12 @@
   - Реализовать добавление таблиц и полей в запрос
   - _Requirements: 7.1, 7.2, 7.3_
 
-- [ ] 17.1 Написать property тест для доступности метаданных
+- [x] 17.1 Написать property тест для доступности метаданных
 
   - **Property 16: Доступность метаданных в конструкторе запросов**
   - **Validates: Requirements 7.2**
 
-- [ ] 17.2 Написать property тест для генерации запроса
+- [x] 17.2 Написать property тест для генерации запроса
 
   - **Property 17: Генерация текста запроса**
   - **Validates: Requirements 7.3**
