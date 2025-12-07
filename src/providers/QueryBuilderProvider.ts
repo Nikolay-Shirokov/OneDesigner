@@ -13,6 +13,9 @@ enum MessageType {
   fieldAdded = 'fieldAdded',
   generateQueryText = 'generateQueryText',
   queryTextGenerated = 'queryTextGenerated',
+  parseQueryText = 'parseQueryText',
+  queryParsed = 'queryParsed',
+  switchMode = 'switchMode',
   error = 'error',
 }
 
@@ -35,6 +38,8 @@ interface WebviewMessage {
   table?: QueryTable;
   field?: QueryField;
   query?: QueryDefinition;
+  queryText?: string;
+  mode?: 'visual' | 'text';
 }
 
 /**
@@ -46,6 +51,7 @@ export class QueryBuilderProvider {
   private currentQuery: QueryDefinition;
   private readonly extensionUri: vscode.Uri;
   private readonly metadataService: MetadataService;
+  private currentMode: 'visual' | 'text' = 'visual';
 
   constructor(extensionUri: vscode.Uri, metadataService: MetadataService) {
     this.extensionUri = extensionUri;
@@ -211,6 +217,16 @@ export class QueryBuilderProvider {
           this.handleGenerateQueryText(message.query);
         }
         break;
+      case MessageType.parseQueryText:
+        if (message.queryText) {
+          this.handleParseQueryText(message.queryText);
+        }
+        break;
+      case MessageType.switchMode:
+        if (message.mode) {
+          this.handleSwitchMode(message.mode);
+        }
+        break;
     }
   }
 
@@ -329,6 +345,332 @@ export class QueryBuilderProvider {
     }
 
     return lines.join('\n');
+  }
+
+  /**
+   * Handle parse query text request
+   */
+  private handleParseQueryText(queryText: string): void {
+    try {
+      const query = this.parseQueryText(queryText);
+      this.currentQuery = query;
+
+      if (!this.panel) {
+        return;
+      }
+
+      const message: ExtensionMessage = {
+        type: MessageType.queryParsed,
+        query,
+      };
+
+      this.panel.webview.postMessage(message);
+    } catch (error) {
+      if (!this.panel) {
+        return;
+      }
+
+      const message: ExtensionMessage = {
+        type: MessageType.error,
+        error: error instanceof Error ? error.message : 'Failed to parse query text',
+      };
+
+      this.panel.webview.postMessage(message);
+    }
+  }
+
+  /**
+   * Handle mode switch request
+   */
+  private handleSwitchMode(mode: 'visual' | 'text'): void {
+    this.currentMode = mode;
+
+    if (!this.panel) {
+      return;
+    }
+
+    // When switching to text mode, generate current query text
+    if (mode === 'text') {
+      this.generateAndSendQueryText();
+    }
+  }
+
+  /**
+   * Parse 1C query text into query definition
+   */
+  public parseQueryText(queryText: string): QueryDefinition {
+    const query: QueryDefinition = {
+      tables: [],
+      fields: [],
+      joins: [],
+      conditions: [],
+      groupBy: [],
+      orderBy: [],
+    };
+
+    // Normalize line endings and split into lines
+    const lines = queryText.replace(/\r\n/g, '\n').split('\n').map(line => line.trim());
+
+    let currentSection: 'select' | 'from' | 'join' | 'where' | 'groupby' | 'orderby' | null = null;
+    let joinBuffer: { type: string; lines: string[] } | null = null;
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const upperLine = line.toUpperCase();
+
+      // Skip empty lines
+      if (!line) {
+        continue;
+      }
+
+      // Detect section keywords
+      if (upperLine.startsWith('ВЫБРАТЬ') || upperLine.startsWith('SELECT')) {
+        currentSection = 'select';
+        continue;
+      } else if (upperLine.startsWith('ИЗ') || upperLine.startsWith('FROM')) {
+        currentSection = 'from';
+        continue;
+      } else if (
+        upperLine.includes('СОЕДИНЕНИЕ') ||
+        upperLine.includes('JOIN')
+      ) {
+        // Handle JOIN
+        const joinType = this.extractJoinType(upperLine);
+        joinBuffer = { type: joinType, lines: [line] };
+        currentSection = 'join';
+        continue;
+      } else if (upperLine.startsWith('ГДЕ') || upperLine.startsWith('WHERE')) {
+        currentSection = 'where';
+        continue;
+      } else if (
+        upperLine.startsWith('СГРУППИРОВАТЬ ПО') ||
+        upperLine.startsWith('GROUP BY')
+      ) {
+        currentSection = 'groupby';
+        continue;
+      } else if (
+        upperLine.startsWith('УПОРЯДОЧИТЬ ПО') ||
+        upperLine.startsWith('ORDER BY')
+      ) {
+        currentSection = 'orderby';
+        continue;
+      }
+
+      // Process line based on current section
+      switch (currentSection) {
+        case 'select':
+          this.parseSelectField(line, query);
+          break;
+        case 'from':
+          this.parseFromTable(line, query);
+          break;
+        case 'join':
+          if (joinBuffer) {
+            joinBuffer.lines.push(line);
+            // Check if we have all parts of the join (table and condition)
+            if (joinBuffer.lines.length >= 3) {
+              this.parseJoin(joinBuffer.type, joinBuffer.lines, query);
+              joinBuffer = null;
+              currentSection = null;
+            }
+          }
+          break;
+        case 'where':
+          this.parseWhereCondition(line, query);
+          break;
+        case 'groupby':
+          this.parseGroupBy(line, query);
+          break;
+        case 'orderby':
+          this.parseOrderBy(line, query);
+          break;
+      }
+    }
+
+    return query;
+  }
+
+  /**
+   * Extract join type from line
+   */
+  private extractJoinType(line: string): string {
+    const upperLine = line.toUpperCase();
+    if (upperLine.includes('ВНУТРЕННЕЕ') || upperLine.includes('INNER')) {
+      return 'INNER';
+    } else if (upperLine.includes('ЛЕВОЕ') || upperLine.includes('LEFT')) {
+      return 'LEFT';
+    } else if (upperLine.includes('ПРАВОЕ') || upperLine.includes('RIGHT')) {
+      return 'RIGHT';
+    } else if (upperLine.includes('ПОЛНОЕ') || upperLine.includes('FULL')) {
+      return 'FULL';
+    }
+    return 'INNER';
+  }
+
+  /**
+   * Parse SELECT field
+   */
+  private parseSelectField(line: string, query: QueryDefinition): void {
+    // Skip if line is just "*"
+    if (line.trim() === '*') {
+      return;
+    }
+
+    // Remove trailing comma
+    const cleanLine = line.replace(/,$/, '').trim();
+
+    // Parse field reference (Table.Field or Table.Field AS Alias)
+    const asMatch = cleanLine.match(/^(.+?)\s+(?:КАК|AS)\s+(.+)$/i);
+    if (asMatch) {
+      const fieldRef = asMatch[1].trim();
+      const alias = asMatch[2].trim();
+      const parts = fieldRef.split('.');
+      if (parts.length === 2) {
+        query.fields.push({
+          tableName: parts[0].trim(),
+          fieldName: parts[1].trim(),
+          alias,
+        });
+      }
+    } else {
+      const parts = cleanLine.split('.');
+      if (parts.length === 2) {
+        query.fields.push({
+          tableName: parts[0].trim(),
+          fieldName: parts[1].trim(),
+        });
+      }
+    }
+  }
+
+  /**
+   * Parse FROM table
+   */
+  private parseFromTable(line: string, query: QueryDefinition): void {
+    // Parse table reference (Type.Name AS Alias)
+    const asMatch = line.match(/^(.+?)\s+(?:КАК|AS)\s+(.+)$/i);
+    if (asMatch) {
+      const tableRef = asMatch[1].trim();
+      const alias = asMatch[2].trim();
+      const parts = tableRef.split('.');
+      if (parts.length === 2) {
+        const metadataType = this.getMetadataTypeFromRussian(parts[0].trim());
+        query.tables.push({
+          name: parts[1].trim(),
+          alias,
+          metadataType,
+        });
+      }
+    }
+  }
+
+  /**
+   * Parse JOIN
+   */
+  private parseJoin(joinType: string, lines: string[], query: QueryDefinition): void {
+    // lines[0] contains join type (already processed)
+    // lines[1] should contain table reference
+    // lines[2] should contain "ПО" or "ON"
+    // lines[3+] should contain condition
+
+    if (lines.length < 3) {
+      return;
+    }
+
+    // Parse table from lines[1]
+    const tableLine = lines[1];
+    const asMatch = tableLine.match(/^(.+?)\s+(?:КАК|AS)\s+(.+)$/i);
+    if (!asMatch) {
+      return;
+    }
+
+    const tableRef = asMatch[1].trim();
+    const alias = asMatch[2].trim();
+    const parts = tableRef.split('.');
+    if (parts.length !== 2) {
+      return;
+    }
+
+    const metadataType = this.getMetadataTypeFromRussian(parts[0].trim());
+    const table: QueryTable = {
+      name: parts[1].trim(),
+      alias,
+      metadataType,
+    };
+
+    // Parse condition from remaining lines
+    const conditionLines = lines.slice(3);
+    const condition = conditionLines.join(' ').trim();
+
+    query.joins.push({
+      type: joinType as 'INNER' | 'LEFT' | 'RIGHT' | 'FULL',
+      table,
+      condition,
+    });
+  }
+
+  /**
+   * Parse WHERE condition
+   */
+  private parseWhereCondition(line: string, query: QueryDefinition): void {
+    // Remove leading "И" or "AND"
+    const cleanLine = line.replace(/^(?:И|AND)\s+/i, '').trim();
+
+    // Parse condition (field operator value)
+    const match = cleanLine.match(/^(.+?)\s+(=|>|<|>=|<=|<>)\s+(.+)$/);
+    if (match) {
+      query.conditions.push({
+        field: match[1].trim(),
+        operator: match[2].trim(),
+        value: match[3].trim(),
+      });
+    }
+  }
+
+  /**
+   * Parse GROUP BY field
+   */
+  private parseGroupBy(line: string, query: QueryDefinition): void {
+    // Remove trailing comma
+    const cleanLine = line.replace(/,$/, '').trim();
+    if (cleanLine) {
+      query.groupBy.push(cleanLine);
+    }
+  }
+
+  /**
+   * Parse ORDER BY field
+   */
+  private parseOrderBy(line: string, query: QueryDefinition): void {
+    // Remove trailing comma
+    const cleanLine = line.replace(/,$/, '').trim();
+
+    // Parse field and direction
+    const match = cleanLine.match(/^(.+?)\s+(ВОЗР|УБЫВ|ASC|DESC)$/i);
+    if (match) {
+      const field = match[1].trim();
+      const direction = match[2].trim().toUpperCase();
+      query.orderBy.push({
+        field,
+        direction: direction === 'ВОЗР' || direction === 'ASC' ? 'ASC' : 'DESC',
+      });
+    }
+  }
+
+  /**
+   * Get metadata type from Russian name
+   */
+  private getMetadataTypeFromRussian(russianName: string): string {
+    const typeMap: Record<string, string> = {
+      'Справочник': MetadataType.Catalog,
+      'Документ': MetadataType.Document,
+      'РегистрСведений': MetadataType.InformationRegister,
+      'РегистрНакопления': MetadataType.AccumulationRegister,
+      'РегистрБухгалтерии': MetadataType.AccountingRegister,
+      'РегистрРасчета': MetadataType.CalculationRegister,
+    };
+
+    return typeMap[russianName] || russianName;
   }
 
   /**
@@ -574,6 +916,22 @@ export class QueryBuilderProvider {
       min-height: 200px;
     }
 
+    .query-text-editor {
+      font-family: 'Courier New', monospace;
+      font-size: 13px;
+      padding: 12px;
+      background-color: var(--vscode-input-background);
+      color: var(--vscode-input-foreground);
+      border: 1px solid var(--vscode-input-border);
+      width: 100%;
+      min-height: 200px;
+      resize: vertical;
+    }
+
+    .query-text-editor:focus {
+      outline: 1px solid var(--vscode-focusBorder);
+    }
+
     .button {
       padding: 6px 12px;
       background-color: var(--vscode-button-background);
@@ -632,9 +990,17 @@ export class QueryBuilderProvider {
         <div class="query-text-panel">
           <div class="section-header">
             <span>Query Text</span>
-            <button class="button" id="copy-button">Copy</button>
+            <div>
+              <button class="button" id="mode-button">Switch to Text Mode</button>
+              <button class="button" id="copy-button">Copy</button>
+            </div>
           </div>
-          <div class="query-text" id="query-text">-- Query will appear here</div>
+          <div class="query-text" id="query-text-display">-- Query will appear here</div>
+          <textarea class="query-text-editor" id="query-text-editor" style="display: none;">-- Edit query here</textarea>
+          <div style="margin-top: 8px; display: none;" id="text-mode-actions">
+            <button class="button" id="apply-button">Apply Changes</button>
+            <button class="button" id="cancel-button">Cancel</button>
+          </div>
         </div>
       </div>
     </div>
@@ -652,6 +1018,8 @@ export class QueryBuilderProvider {
       orderBy: []
     };
     let expandedTables = new Set();
+    let currentMode = 'visual';
+    let currentQueryText = '';
 
     // Handle messages from extension
     window.addEventListener('message', event => {
@@ -665,6 +1033,13 @@ export class QueryBuilderProvider {
         case 'queryTextGenerated':
           displayQueryText(message.queryText);
           break;
+        case 'queryParsed':
+          if (message.query) {
+            currentQuery = message.query;
+            renderQuery();
+            generateQueryText();
+          }
+          break;
         case 'error':
           showError(message.error);
           break;
@@ -676,9 +1051,16 @@ export class QueryBuilderProvider {
       renderMetadata(e.target.value.toLowerCase());
     });
 
+    // Mode switch button
+    document.getElementById('mode-button').addEventListener('click', () => {
+      toggleMode();
+    });
+
     // Copy button
     document.getElementById('copy-button').addEventListener('click', () => {
-      const queryText = document.getElementById('query-text').textContent;
+      const queryText = currentMode === 'visual' 
+        ? document.getElementById('query-text-display').textContent
+        : document.getElementById('query-text-editor').value;
       navigator.clipboard.writeText(queryText).then(() => {
         const button = document.getElementById('copy-button');
         const originalText = button.textContent;
@@ -687,6 +1069,16 @@ export class QueryBuilderProvider {
           button.textContent = originalText;
         }, 2000);
       });
+    });
+
+    // Apply button (text mode)
+    document.getElementById('apply-button').addEventListener('click', () => {
+      applyTextChanges();
+    });
+
+    // Cancel button (text mode)
+    document.getElementById('cancel-button').addEventListener('click', () => {
+      cancelTextChanges();
     });
 
     function renderMetadata(searchTerm = '') {
@@ -880,8 +1272,92 @@ export class QueryBuilderProvider {
     }
 
     function displayQueryText(queryText) {
-      const queryTextElement = document.getElementById('query-text');
+      currentQueryText = queryText;
+      const queryTextElement = document.getElementById('query-text-display');
       queryTextElement.textContent = queryText;
+      
+      // Also update text editor if in text mode
+      if (currentMode === 'text') {
+        const editorElement = document.getElementById('query-text-editor');
+        editorElement.value = queryText;
+      }
+    }
+
+    function toggleMode() {
+      if (currentMode === 'visual') {
+        switchToTextMode();
+      } else {
+        switchToVisualMode();
+      }
+    }
+
+    function switchToTextMode() {
+      currentMode = 'text';
+      
+      // Hide visual elements
+      document.getElementById('tables-section').parentElement.style.display = 'none';
+      document.getElementById('fields-section').parentElement.style.display = 'none';
+      
+      // Show text editor
+      document.getElementById('query-text-display').style.display = 'none';
+      const editor = document.getElementById('query-text-editor');
+      editor.style.display = 'block';
+      editor.value = currentQueryText;
+      
+      // Show text mode actions
+      document.getElementById('text-mode-actions').style.display = 'block';
+      
+      // Update button text
+      document.getElementById('mode-button').textContent = 'Switch to Visual Mode';
+      
+      // Notify extension
+      vscode.postMessage({
+        type: 'switchMode',
+        mode: 'text'
+      });
+    }
+
+    function switchToVisualMode() {
+      currentMode = 'visual';
+      
+      // Show visual elements
+      document.getElementById('tables-section').parentElement.style.display = 'block';
+      document.getElementById('fields-section').parentElement.style.display = 'block';
+      
+      // Hide text editor
+      document.getElementById('query-text-display').style.display = 'block';
+      document.getElementById('query-text-editor').style.display = 'none';
+      
+      // Hide text mode actions
+      document.getElementById('text-mode-actions').style.display = 'none';
+      
+      // Update button text
+      document.getElementById('mode-button').textContent = 'Switch to Text Mode';
+      
+      // Notify extension
+      vscode.postMessage({
+        type: 'switchMode',
+        mode: 'visual'
+      });
+    }
+
+    function applyTextChanges() {
+      const editor = document.getElementById('query-text-editor');
+      const queryText = editor.value;
+      
+      // Send to extension for parsing
+      vscode.postMessage({
+        type: 'parseQueryText',
+        queryText: queryText
+      });
+      
+      // Switch back to visual mode
+      switchToVisualMode();
+    }
+
+    function cancelTextChanges() {
+      // Just switch back to visual mode without applying changes
+      switchToVisualMode();
     }
 
     function getTableIcon(type) {

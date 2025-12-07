@@ -7,6 +7,7 @@ import * as os from 'os';
 import { QueryBuilderProvider } from '../../providers/QueryBuilderProvider';
 import { MetadataService } from '../../services/MetadataService';
 import { MetadataType } from '../../types';
+import { QueryDefinition } from '../../models/QueryDefinition';
 import * as vscode from 'vscode';
 
 /**
@@ -777,6 +778,662 @@ describe('Query Builder Property-Based Tests', () => {
                 } else {
                   expect(queryText).to.include('УБЫВ');
                 }
+              }
+
+            } finally {
+              if (tempDir) {
+                cleanupTestDirectory(tempDir);
+              }
+            }
+          }
+        ),
+        { numRuns: 100 }
+      );
+    });
+  });
+
+  describe('Property 18: Синхронизация визуального и текстового представления запроса', () => {
+
+    it('should update query text in real-time when visual representation changes', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          configNameArb,
+          configVersionArb,
+          objectNameArb,
+          fc.array(fc.stringMatching(/^[a-zA-Z][a-zA-Z0-9_]{0,29}$/), { minLength: 1, maxLength: 3 }),
+          async (configName, configVersion, catalogName, fieldNames) => {
+            let tempDir: string | null = null;
+
+            try {
+              // Create configuration with a catalog
+              const objects = [{
+                type: 'Catalog',
+                dir: 'Catalogs',
+                name: catalogName,
+              }];
+
+              tempDir = await createTestConfiguration(configName, configVersion, objects);
+
+              // Load configuration
+              const metadataService = new MetadataService();
+              await metadataService.loadConfiguration(tempDir);
+
+              // Create query builder provider
+              const extensionUri = vscode.Uri.file(tempDir);
+              const queryBuilder = new QueryBuilderProvider(extensionUri, metadataService);
+
+              // Start with empty query
+              const query: QueryDefinition = {
+                tables: [],
+                fields: [],
+                joins: [],
+                conditions: [],
+                groupBy: [],
+                orderBy: [],
+              };
+
+              // Generate initial query text
+              let queryText = queryBuilder.generateQueryText(query);
+
+              // Property: Initial empty query should have SELECT and * 
+              expect(queryText).to.include('ВЫБРАТЬ');
+              expect(queryText).to.include('*');
+
+              // Add a table to visual representation
+              query.tables.push({
+                name: catalogName,
+                alias: catalogName,
+                metadataType: MetadataType.Catalog,
+              });
+
+              // Generate updated query text
+              queryText = queryBuilder.generateQueryText(query);
+
+              // Property: Query text should immediately reflect the added table
+              expect(queryText).to.include('ИЗ');
+              expect(queryText).to.include(catalogName);
+              expect(queryText).to.include('Справочник');
+
+              // Add fields to visual representation
+              for (const fieldName of fieldNames) {
+                query.fields.push({
+                  tableName: catalogName,
+                  fieldName,
+                });
+              }
+
+              // Generate updated query text
+              queryText = queryBuilder.generateQueryText(query);
+
+              // Property: Query text should immediately reflect all added fields
+              for (const fieldName of fieldNames) {
+                expect(queryText).to.include(`${catalogName}.${fieldName}`);
+              }
+
+              // Property: Number of commas should match number of fields minus 1
+              const selectSection = queryText.split('ИЗ')[0];
+              const commaCount = (selectSection.match(/,/g) || []).length;
+              expect(commaCount).to.equal(fieldNames.length - 1);
+
+            } finally {
+              if (tempDir) {
+                cleanupTestDirectory(tempDir);
+              }
+            }
+          }
+        ),
+        { numRuns: 100 }
+      );
+    });
+
+    it('should synchronize changes from visual to text representation', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          configNameArb,
+          configVersionArb,
+          objectNameArb,
+          fc.array(
+            fc.record({
+              field: fc.stringMatching(/^[a-zA-Z][a-zA-Z0-9_]{0,29}$/),
+              direction: fc.constantFrom('ASC', 'DESC') as fc.Arbitrary<'ASC' | 'DESC'>,
+            }),
+            { minLength: 1, maxLength: 2 }
+          ),
+          async (configName, configVersion, catalogName, orderBy) => {
+            let tempDir: string | null = null;
+
+            try {
+              // Create configuration with a catalog
+              const objects = [{
+                type: 'Catalog',
+                dir: 'Catalogs',
+                name: catalogName,
+              }];
+
+              tempDir = await createTestConfiguration(configName, configVersion, objects);
+
+              // Load configuration
+              const metadataService = new MetadataService();
+              await metadataService.loadConfiguration(tempDir);
+
+              // Create query builder provider
+              const extensionUri = vscode.Uri.file(tempDir);
+              const queryBuilder = new QueryBuilderProvider(extensionUri, metadataService);
+
+              // Create query with ORDER BY
+              const query: QueryDefinition = {
+                tables: [{
+                  name: catalogName,
+                  alias: catalogName,
+                  metadataType: MetadataType.Catalog,
+                }],
+                fields: [],
+                joins: [],
+                conditions: [],
+                groupBy: [],
+                orderBy,
+              };
+
+              // Generate query text
+              const queryText = queryBuilder.generateQueryText(query);
+
+              // Property: Text representation should contain ORDER BY clause
+              expect(queryText).to.include('УПОРЯДОЧИТЬ ПО');
+
+              // Property: All order by fields should be in text
+              for (const order of orderBy) {
+                expect(queryText).to.include(order.field);
+                const expectedDirection = order.direction === 'ASC' ? 'ВОЗР' : 'УБЫВ';
+                expect(queryText).to.include(expectedDirection);
+              }
+
+            } finally {
+              if (tempDir) {
+                cleanupTestDirectory(tempDir);
+              }
+            }
+          }
+        ),
+        { numRuns: 100 }
+      );
+    });
+
+    it('should maintain consistency when switching between modes', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          configNameArb,
+          configVersionArb,
+          objectNameArb,
+          fc.array(fc.stringMatching(/^[a-zA-Z][a-zA-Z0-9_]{0,29}$/), { minLength: 1, maxLength: 3 }),
+          async (configName, configVersion, catalogName, fieldNames) => {
+            let tempDir: string | null = null;
+
+            try {
+              // Create configuration with a catalog
+              const objects = [{
+                type: 'Catalog',
+                dir: 'Catalogs',
+                name: catalogName,
+              }];
+
+              tempDir = await createTestConfiguration(configName, configVersion, objects);
+
+              // Load configuration
+              const metadataService = new MetadataService();
+              await metadataService.loadConfiguration(tempDir);
+
+              // Create query builder provider
+              const extensionUri = vscode.Uri.file(tempDir);
+              const queryBuilder = new QueryBuilderProvider(extensionUri, metadataService);
+
+              // Create query in visual mode
+              const originalQuery: QueryDefinition = {
+                tables: [{
+                  name: catalogName,
+                  alias: catalogName,
+                  metadataType: MetadataType.Catalog,
+                }],
+                fields: fieldNames.map(fieldName => ({
+                  tableName: catalogName,
+                  fieldName,
+                })),
+                joins: [],
+                conditions: [],
+                groupBy: [],
+                orderBy: [],
+              };
+
+              // Generate query text (simulating switch to text mode)
+              const queryText = queryBuilder.generateQueryText(originalQuery);
+
+              // Property: Query text should contain all visual elements
+              expect(queryText).to.include('ВЫБРАТЬ');
+              expect(queryText).to.include('ИЗ');
+              expect(queryText).to.include(catalogName);
+              for (const fieldName of fieldNames) {
+                expect(queryText).to.include(`${catalogName}.${fieldName}`);
+              }
+
+              // Parse query text back (simulating switch back to visual mode)
+              const parsedQuery = queryBuilder.parseQueryText(queryText);
+
+              // Property: Parsed query should have same structure as original
+              expect(parsedQuery.tables.length).to.equal(originalQuery.tables.length);
+              expect(parsedQuery.fields.length).to.equal(originalQuery.fields.length);
+
+              // Property: Table information should be preserved
+              expect(parsedQuery.tables[0].name).to.equal(originalQuery.tables[0].name);
+              expect(parsedQuery.tables[0].alias).to.equal(originalQuery.tables[0].alias);
+
+              // Property: Field information should be preserved
+              for (let i = 0; i < fieldNames.length; i++) {
+                expect(parsedQuery.fields[i].tableName).to.equal(originalQuery.fields[i].tableName);
+                expect(parsedQuery.fields[i].fieldName).to.equal(originalQuery.fields[i].fieldName);
+              }
+
+            } finally {
+              if (tempDir) {
+                cleanupTestDirectory(tempDir);
+              }
+            }
+          }
+        ),
+        { numRuns: 100 }
+      );
+    });
+  });
+
+  describe('Property 19: Round trip для запросов', () => {
+
+    it('should preserve query structure through generate-parse cycle', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          configNameArb,
+          configVersionArb,
+          objectNameArb,
+          fc.array(fc.stringMatching(/^[a-zA-Z][a-zA-Z0-9_]{0,29}$/), { minLength: 1, maxLength: 3 }),
+          async (configName, configVersion, catalogName, fieldNames) => {
+            let tempDir: string | null = null;
+
+            try {
+              // Create configuration with a catalog
+              const objects = [{
+                type: 'Catalog',
+                dir: 'Catalogs',
+                name: catalogName,
+              }];
+
+              tempDir = await createTestConfiguration(configName, configVersion, objects);
+
+              // Load configuration
+              const metadataService = new MetadataService();
+              await metadataService.loadConfiguration(tempDir);
+
+              // Create query builder provider
+              const extensionUri = vscode.Uri.file(tempDir);
+              const queryBuilder = new QueryBuilderProvider(extensionUri, metadataService);
+
+              // Create original query
+              const originalQuery: QueryDefinition = {
+                tables: [{
+                  name: catalogName,
+                  alias: catalogName,
+                  metadataType: MetadataType.Catalog,
+                }],
+                fields: fieldNames.map(fieldName => ({
+                  tableName: catalogName,
+                  fieldName,
+                })),
+                joins: [],
+                conditions: [],
+                groupBy: [],
+                orderBy: [],
+              };
+
+              // Round trip: generate text then parse back
+              const queryText = queryBuilder.generateQueryText(originalQuery);
+              const parsedQuery = queryBuilder.parseQueryText(queryText);
+
+              // Property: Round trip should preserve table count
+              expect(parsedQuery.tables.length).to.equal(originalQuery.tables.length);
+
+              // Property: Round trip should preserve field count
+              expect(parsedQuery.fields.length).to.equal(originalQuery.fields.length);
+
+              // Property: Round trip should preserve table properties
+              if (originalQuery.tables.length > 0) {
+                expect(parsedQuery.tables[0].name).to.equal(originalQuery.tables[0].name);
+                expect(parsedQuery.tables[0].alias).to.equal(originalQuery.tables[0].alias);
+                expect(parsedQuery.tables[0].metadataType).to.equal(originalQuery.tables[0].metadataType);
+              }
+
+              // Property: Round trip should preserve field properties
+              for (let i = 0; i < originalQuery.fields.length; i++) {
+                expect(parsedQuery.fields[i].tableName).to.equal(originalQuery.fields[i].tableName);
+                expect(parsedQuery.fields[i].fieldName).to.equal(originalQuery.fields[i].fieldName);
+              }
+
+            } finally {
+              if (tempDir) {
+                cleanupTestDirectory(tempDir);
+              }
+            }
+          }
+        ),
+        { numRuns: 100 }
+      );
+    });
+
+    it('should preserve WHERE conditions through round trip', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          configNameArb,
+          configVersionArb,
+          objectNameArb,
+          fc.array(
+            fc.record({
+              field: fc.stringMatching(/^[a-zA-Z][a-zA-Z0-9_]{0,29}$/),
+              operator: fc.constantFrom('=', '>', '<', '>=', '<=', '<>'),
+              value: fc.oneof(
+                fc.integer({ min: 1, max: 1000 }).map(n => String(n)),
+                fc.stringMatching(/^[a-zA-Z0-9_]{1,20}$/).map(s => `"${s}"`)
+              ),
+            }),
+            { minLength: 1, maxLength: 3 }
+          ),
+          async (configName, configVersion, catalogName, conditions) => {
+            let tempDir: string | null = null;
+
+            try {
+              // Create configuration with a catalog
+              const objects = [{
+                type: 'Catalog',
+                dir: 'Catalogs',
+                name: catalogName,
+              }];
+
+              tempDir = await createTestConfiguration(configName, configVersion, objects);
+
+              // Load configuration
+              const metadataService = new MetadataService();
+              await metadataService.loadConfiguration(tempDir);
+
+              // Create query builder provider
+              const extensionUri = vscode.Uri.file(tempDir);
+              const queryBuilder = new QueryBuilderProvider(extensionUri, metadataService);
+
+              // Create original query with conditions
+              const originalQuery: QueryDefinition = {
+                tables: [{
+                  name: catalogName,
+                  alias: catalogName,
+                  metadataType: MetadataType.Catalog,
+                }],
+                fields: [],
+                joins: [],
+                conditions: conditions.map(c => ({
+                  field: c.field,
+                  operator: c.operator,
+                  value: c.value,
+                })),
+                groupBy: [],
+                orderBy: [],
+              };
+
+              // Round trip: generate text then parse back
+              const queryText = queryBuilder.generateQueryText(originalQuery);
+              const parsedQuery = queryBuilder.parseQueryText(queryText);
+
+              // Property: Round trip should preserve condition count
+              expect(parsedQuery.conditions.length).to.equal(originalQuery.conditions.length);
+
+              // Property: Round trip should preserve all condition properties
+              for (let i = 0; i < originalQuery.conditions.length; i++) {
+                expect(parsedQuery.conditions[i].field).to.equal(originalQuery.conditions[i].field);
+                expect(parsedQuery.conditions[i].operator).to.equal(originalQuery.conditions[i].operator);
+                expect(parsedQuery.conditions[i].value).to.equal(originalQuery.conditions[i].value);
+              }
+
+            } finally {
+              if (tempDir) {
+                cleanupTestDirectory(tempDir);
+              }
+            }
+          }
+        ),
+        { numRuns: 100 }
+      );
+    });
+
+    it('should preserve ORDER BY through round trip', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          configNameArb,
+          configVersionArb,
+          objectNameArb,
+          fc.array(
+            fc.record({
+              field: fc.stringMatching(/^[a-zA-Z][a-zA-Z0-9_]{0,29}$/),
+              direction: fc.constantFrom('ASC', 'DESC') as fc.Arbitrary<'ASC' | 'DESC'>,
+            }),
+            { minLength: 1, maxLength: 3 }
+          ),
+          async (configName, configVersion, catalogName, orderBy) => {
+            let tempDir: string | null = null;
+
+            try {
+              // Create configuration with a catalog
+              const objects = [{
+                type: 'Catalog',
+                dir: 'Catalogs',
+                name: catalogName,
+              }];
+
+              tempDir = await createTestConfiguration(configName, configVersion, objects);
+
+              // Load configuration
+              const metadataService = new MetadataService();
+              await metadataService.loadConfiguration(tempDir);
+
+              // Create query builder provider
+              const extensionUri = vscode.Uri.file(tempDir);
+              const queryBuilder = new QueryBuilderProvider(extensionUri, metadataService);
+
+              // Create original query with ORDER BY
+              const originalQuery: QueryDefinition = {
+                tables: [{
+                  name: catalogName,
+                  alias: catalogName,
+                  metadataType: MetadataType.Catalog,
+                }],
+                fields: [],
+                joins: [],
+                conditions: [],
+                groupBy: [],
+                orderBy,
+              };
+
+              // Round trip: generate text then parse back
+              const queryText = queryBuilder.generateQueryText(originalQuery);
+              const parsedQuery = queryBuilder.parseQueryText(queryText);
+
+              // Property: Round trip should preserve ORDER BY count
+              expect(parsedQuery.orderBy.length).to.equal(originalQuery.orderBy.length);
+
+              // Property: Round trip should preserve all ORDER BY properties
+              for (let i = 0; i < originalQuery.orderBy.length; i++) {
+                expect(parsedQuery.orderBy[i].field).to.equal(originalQuery.orderBy[i].field);
+                expect(parsedQuery.orderBy[i].direction).to.equal(originalQuery.orderBy[i].direction);
+              }
+
+            } finally {
+              if (tempDir) {
+                cleanupTestDirectory(tempDir);
+              }
+            }
+          }
+        ),
+        { numRuns: 100 }
+      );
+    });
+
+    it('should preserve GROUP BY through round trip', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          configNameArb,
+          configVersionArb,
+          objectNameArb,
+          fc.array(fc.stringMatching(/^[a-zA-Z][a-zA-Z0-9_]{0,29}$/), { minLength: 1, maxLength: 3 }),
+          async (configName, configVersion, catalogName, groupByFields) => {
+            let tempDir: string | null = null;
+
+            try {
+              // Create configuration with a catalog
+              const objects = [{
+                type: 'Catalog',
+                dir: 'Catalogs',
+                name: catalogName,
+              }];
+
+              tempDir = await createTestConfiguration(configName, configVersion, objects);
+
+              // Load configuration
+              const metadataService = new MetadataService();
+              await metadataService.loadConfiguration(tempDir);
+
+              // Create query builder provider
+              const extensionUri = vscode.Uri.file(tempDir);
+              const queryBuilder = new QueryBuilderProvider(extensionUri, metadataService);
+
+              // Create original query with GROUP BY
+              const originalQuery: QueryDefinition = {
+                tables: [{
+                  name: catalogName,
+                  alias: catalogName,
+                  metadataType: MetadataType.Catalog,
+                }],
+                fields: [],
+                joins: [],
+                conditions: [],
+                groupBy: groupByFields,
+                orderBy: [],
+              };
+
+              // Round trip: generate text then parse back
+              const queryText = queryBuilder.generateQueryText(originalQuery);
+              const parsedQuery = queryBuilder.parseQueryText(queryText);
+
+              // Property: Round trip should preserve GROUP BY count
+              expect(parsedQuery.groupBy.length).to.equal(originalQuery.groupBy.length);
+
+              // Property: Round trip should preserve all GROUP BY fields
+              for (let i = 0; i < originalQuery.groupBy.length; i++) {
+                expect(parsedQuery.groupBy[i]).to.equal(originalQuery.groupBy[i]);
+              }
+
+            } finally {
+              if (tempDir) {
+                cleanupTestDirectory(tempDir);
+              }
+            }
+          }
+        ),
+        { numRuns: 100 }
+      );
+    });
+
+    it('should preserve complex queries with multiple clauses through round trip', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          configNameArb,
+          configVersionArb,
+          objectNameArb,
+          fc.array(fc.stringMatching(/^[a-zA-Z][a-zA-Z0-9_]{0,29}$/), { minLength: 1, maxLength: 2 }),
+          fc.array(
+            fc.record({
+              field: fc.stringMatching(/^[a-zA-Z][a-zA-Z0-9_]{0,29}$/),
+              operator: fc.constantFrom('=', '>'),
+              value: fc.integer({ min: 1, max: 100 }).map(n => String(n)),
+            }),
+            { minLength: 1, maxLength: 2 }
+          ),
+          fc.array(
+            fc.record({
+              field: fc.stringMatching(/^[a-zA-Z][a-zA-Z0-9_]{0,29}$/),
+              direction: fc.constantFrom('ASC', 'DESC') as fc.Arbitrary<'ASC' | 'DESC'>,
+            }),
+            { minLength: 1, maxLength: 2 }
+          ),
+          async (configName, configVersion, catalogName, fieldNames, conditions, orderBy) => {
+            let tempDir: string | null = null;
+
+            try {
+              // Create configuration with a catalog
+              const objects = [{
+                type: 'Catalog',
+                dir: 'Catalogs',
+                name: catalogName,
+              }];
+
+              tempDir = await createTestConfiguration(configName, configVersion, objects);
+
+              // Load configuration
+              const metadataService = new MetadataService();
+              await metadataService.loadConfiguration(tempDir);
+
+              // Create query builder provider
+              const extensionUri = vscode.Uri.file(tempDir);
+              const queryBuilder = new QueryBuilderProvider(extensionUri, metadataService);
+
+              // Create complex original query
+              const originalQuery: QueryDefinition = {
+                tables: [{
+                  name: catalogName,
+                  alias: catalogName,
+                  metadataType: MetadataType.Catalog,
+                }],
+                fields: fieldNames.map(fieldName => ({
+                  tableName: catalogName,
+                  fieldName,
+                })),
+                joins: [],
+                conditions: conditions.map(c => ({
+                  field: c.field,
+                  operator: c.operator,
+                  value: c.value,
+                })),
+                groupBy: [],
+                orderBy,
+              };
+
+              // Round trip: generate text then parse back
+              const queryText = queryBuilder.generateQueryText(originalQuery);
+              const parsedQuery = queryBuilder.parseQueryText(queryText);
+
+              // Property: Round trip should preserve all counts
+              expect(parsedQuery.tables.length).to.equal(originalQuery.tables.length);
+              expect(parsedQuery.fields.length).to.equal(originalQuery.fields.length);
+              expect(parsedQuery.conditions.length).to.equal(originalQuery.conditions.length);
+              expect(parsedQuery.orderBy.length).to.equal(originalQuery.orderBy.length);
+
+              // Property: Round trip should preserve table
+              expect(parsedQuery.tables[0].name).to.equal(originalQuery.tables[0].name);
+
+              // Property: Round trip should preserve fields
+              for (let i = 0; i < originalQuery.fields.length; i++) {
+                expect(parsedQuery.fields[i].fieldName).to.equal(originalQuery.fields[i].fieldName);
+              }
+
+              // Property: Round trip should preserve conditions
+              for (let i = 0; i < originalQuery.conditions.length; i++) {
+                expect(parsedQuery.conditions[i].field).to.equal(originalQuery.conditions[i].field);
+                expect(parsedQuery.conditions[i].operator).to.equal(originalQuery.conditions[i].operator);
+              }
+
+              // Property: Round trip should preserve ORDER BY
+              for (let i = 0; i < originalQuery.orderBy.length; i++) {
+                expect(parsedQuery.orderBy[i].field).to.equal(originalQuery.orderBy[i].field);
+                expect(parsedQuery.orderBy[i].direction).to.equal(originalQuery.orderBy[i].direction);
               }
 
             } finally {
