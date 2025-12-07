@@ -10,9 +10,11 @@ import { SpreadsheetCell, CellFormatting, MergedArea } from '../../providers/Spr
 /**
  * **Feature: 1c-vscode-extension, Property 12: Корректная отрисовка табличного документа**
  * **Feature: 1c-vscode-extension, Property 13: Обновление файла при изменении ячейки**
+ * **Feature: 1c-vscode-extension, Property 14: Корректность структуры после изменений**
+ * **Feature: 1c-vscode-extension, Property 15: Round trip для табличного документа**
  * 
  * Property-based tests for Spreadsheet Editor
- * Validates: Requirements 6.2, 6.3
+ * Validates: Requirements 6.2, 6.3, 6.4, 6.5
  */
 describe('Spreadsheet Editor Property-Based Tests', () => {
   
@@ -547,6 +549,636 @@ describe('Spreadsheet Editor Property-Based Tests', () => {
                   }
                 }
               }
+              
+            } finally {
+              if (fs.existsSync(spreadsheetFile)) {
+                fs.unlinkSync(spreadsheetFile);
+              }
+              if (fs.existsSync(tempDir)) {
+                fs.rmdirSync(tempDir);
+              }
+            }
+          }
+        ),
+        { numRuns: 50 }
+      );
+    });
+  });
+
+  describe('Property 14: Корректность структуры после изменений', () => {
+    
+    it('should maintain correct structure after adding rows', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.integer({ min: 3, max: 8 }), // initial rowCount
+          fc.integer({ min: 2, max: 5 }), // colCount
+          fc.integer({ min: 0, max: 7 }), // row position to insert
+          async (initialRowCount, colCount, insertRow) => {
+            // Ensure insertRow is within bounds
+            const rowToInsert = Math.min(insertRow, initialRowCount);
+            
+            const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-spreadsheet-add-row-'));
+            const spreadsheetFile = path.join(tempDir, 'Spreadsheet.xml');
+            
+            try {
+              // Create initial spreadsheet with cells
+              const cellsArb = fc.array(
+                spreadsheetCellArb(initialRowCount, colCount),
+                { minLength: 2, maxLength: Math.min(initialRowCount * colCount, 15) }
+              );
+              
+              const initialCells = await fc.sample(cellsArb, 1)[0];
+              
+              // Create a map of unique cells (last one wins if there are duplicates)
+              const uniqueInitialCells = new Map<string, SpreadsheetCell>();
+              for (const cell of initialCells) {
+                const key = `${cell.row},${cell.col}`;
+                uniqueInitialCells.set(key, cell);
+              }
+              
+              // Add some merged areas
+              const mergedAreasArb = fc.array(
+                mergedAreaArb(initialRowCount, colCount),
+                { minLength: 0, maxLength: 2 }
+              );
+              const initialMergedAreas = await fc.sample(mergedAreasArb, 1)[0];
+              
+              const spreadsheetXml = createSpreadsheetXML('TestSpreadsheet', initialCells, initialMergedAreas, initialRowCount, colCount);
+              fs.writeFileSync(spreadsheetFile, spreadsheetXml, 'utf8');
+              
+              // Parse spreadsheet
+              const spreadsheetDoc = await parser.parseSpreadsheetDocument(spreadsheetFile);
+              
+              // Simulate adding a row at position rowToInsert
+              // Shift all cells at or after this row down by 1
+              for (const cell of spreadsheetDoc.cells) {
+                if (cell.row >= rowToInsert) {
+                  cell.row++;
+                }
+              }
+              
+              // Update merged areas
+              for (const area of spreadsheetDoc.mergedAreas) {
+                if (area.startRow >= rowToInsert) {
+                  area.startRow++;
+                }
+                if (area.endRow >= rowToInsert) {
+                  area.endRow++;
+                }
+              }
+              
+              // Increment row count
+              spreadsheetDoc.rowCount++;
+              
+              // Save spreadsheet
+              await parser.saveSpreadsheetDocument(spreadsheetDoc);
+              
+              // Re-parse to verify structure
+              const updatedDoc = await parser.parseSpreadsheetDocument(spreadsheetFile);
+              
+              // Property: Row count should be incremented
+              expect(updatedDoc.rowCount).to.equal(initialRowCount + 1);
+              
+              // Property: Column count should remain unchanged
+              expect(updatedDoc.colCount).to.equal(colCount);
+              
+              // Property: Cells before insertRow should remain at same position
+              for (const initialCell of uniqueInitialCells.values()) {
+                if (initialCell.row < rowToInsert) {
+                  const updatedCell = updatedDoc.cells.find(
+                    c => c.row === initialCell.row && c.col === initialCell.col
+                  );
+                  expect(updatedCell, `Cell at (${initialCell.row}, ${initialCell.col}) should remain`).to.not.be.undefined;
+                  expect(updatedCell!.value).to.equal(initialCell.value);
+                }
+              }
+              
+              // Property: Cells at or after insertRow should be shifted down by 1
+              for (const initialCell of uniqueInitialCells.values()) {
+                if (initialCell.row >= rowToInsert) {
+                  const updatedCell = updatedDoc.cells.find(
+                    c => c.row === initialCell.row + 1 && c.col === initialCell.col
+                  );
+                  expect(updatedCell, `Cell originally at (${initialCell.row}, ${initialCell.col}) should be at (${initialCell.row + 1}, ${initialCell.col})`).to.not.be.undefined;
+                  expect(updatedCell!.value).to.equal(initialCell.value);
+                }
+              }
+              
+              // Property: Merged areas should be adjusted correctly
+              for (const initialArea of initialMergedAreas) {
+                const expectedStartRow = initialArea.startRow >= rowToInsert ? initialArea.startRow + 1 : initialArea.startRow;
+                const expectedEndRow = initialArea.endRow >= rowToInsert ? initialArea.endRow + 1 : initialArea.endRow;
+                
+                const updatedArea = updatedDoc.mergedAreas.find(
+                  a => a.startRow === expectedStartRow && 
+                       a.startCol === initialArea.startCol &&
+                       a.endRow === expectedEndRow &&
+                       a.endCol === initialArea.endCol
+                );
+                
+                expect(updatedArea, `Merged area should be adjusted correctly`).to.not.be.undefined;
+              }
+              
+            } finally {
+              if (fs.existsSync(spreadsheetFile)) {
+                fs.unlinkSync(spreadsheetFile);
+              }
+              if (fs.existsSync(tempDir)) {
+                fs.rmdirSync(tempDir);
+              }
+            }
+          }
+        ),
+        { numRuns: 50 }
+      );
+    });
+
+    it('should maintain correct structure after deleting rows', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.integer({ min: 4, max: 8 }), // initial rowCount (at least 4 to have rows to delete)
+          fc.integer({ min: 2, max: 5 }), // colCount
+          async (initialRowCount, colCount) => {
+            // Choose a row to delete (not the last row to test shifting)
+            const rowToDelete = Math.floor(initialRowCount / 2);
+            
+            const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-spreadsheet-del-row-'));
+            const spreadsheetFile = path.join(tempDir, 'Spreadsheet.xml');
+            
+            try {
+              // Create initial spreadsheet with cells
+              const cellsArb = fc.array(
+                spreadsheetCellArb(initialRowCount, colCount),
+                { minLength: 3, maxLength: Math.min(initialRowCount * colCount, 15) }
+              );
+              
+              const initialCells = await fc.sample(cellsArb, 1)[0];
+              
+              // Create a map of unique cells (last one wins if there are duplicates)
+              const uniqueInitialCells = new Map<string, SpreadsheetCell>();
+              for (const cell of initialCells) {
+                const key = `${cell.row},${cell.col}`;
+                uniqueInitialCells.set(key, cell);
+              }
+              
+              const spreadsheetXml = createSpreadsheetXML('TestSpreadsheet', initialCells, [], initialRowCount, colCount);
+              fs.writeFileSync(spreadsheetFile, spreadsheetXml, 'utf8');
+              
+              // Parse spreadsheet
+              const spreadsheetDoc = await parser.parseSpreadsheetDocument(spreadsheetFile);
+              
+              // Simulate deleting a row
+              // Remove all cells in this row
+              spreadsheetDoc.cells = spreadsheetDoc.cells.filter(c => c.row !== rowToDelete);
+              
+              // Shift all cells after this row up by 1
+              for (const cell of spreadsheetDoc.cells) {
+                if (cell.row > rowToDelete) {
+                  cell.row--;
+                }
+              }
+              
+              // Decrement row count
+              spreadsheetDoc.rowCount = Math.max(0, spreadsheetDoc.rowCount - 1);
+              
+              // Save spreadsheet
+              await parser.saveSpreadsheetDocument(spreadsheetDoc);
+              
+              // Re-parse to verify structure
+              const updatedDoc = await parser.parseSpreadsheetDocument(spreadsheetFile);
+              
+              // Property: Row count should be decremented
+              expect(updatedDoc.rowCount).to.equal(initialRowCount - 1);
+              
+              // Property: Column count should remain unchanged
+              expect(updatedDoc.colCount).to.equal(colCount);
+              
+              // Property: No cells should exist at or beyond the new row count
+              const cellsBeyondBounds = updatedDoc.cells.filter(c => c.row >= updatedDoc.rowCount);
+              expect(cellsBeyondBounds, 'No cells should exist beyond row count').to.be.empty;
+              
+              // Property: Cells before deleted row should remain at same position
+              for (const initialCell of uniqueInitialCells.values()) {
+                if (initialCell.row < rowToDelete) {
+                  const updatedCell = updatedDoc.cells.find(
+                    c => c.row === initialCell.row && c.col === initialCell.col
+                  );
+                  if (updatedCell) {
+                    expect(updatedCell.value).to.equal(initialCell.value);
+                  }
+                }
+              }
+              
+              // Property: Cells after deleted row should be shifted up by 1
+              for (const initialCell of uniqueInitialCells.values()) {
+                if (initialCell.row > rowToDelete) {
+                  const updatedCell = updatedDoc.cells.find(
+                    c => c.row === initialCell.row - 1 && c.col === initialCell.col
+                  );
+                  if (updatedCell) {
+                    expect(updatedCell.value).to.equal(initialCell.value);
+                  }
+                }
+              }
+              
+            } finally {
+              if (fs.existsSync(spreadsheetFile)) {
+                fs.unlinkSync(spreadsheetFile);
+              }
+              if (fs.existsSync(tempDir)) {
+                fs.rmdirSync(tempDir);
+              }
+            }
+          }
+        ),
+        { numRuns: 50 }
+      );
+    });
+
+    it('should maintain correct structure after adding columns', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.integer({ min: 2, max: 5 }), // rowCount
+          fc.integer({ min: 3, max: 8 }), // initial colCount
+          fc.integer({ min: 0, max: 7 }), // col position to insert
+          async (rowCount, initialColCount, insertCol) => {
+            // Ensure insertCol is within bounds
+            const colToInsert = Math.min(insertCol, initialColCount);
+            
+            const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-spreadsheet-add-col-'));
+            const spreadsheetFile = path.join(tempDir, 'Spreadsheet.xml');
+            
+            try {
+              // Create initial spreadsheet with cells
+              const cellsArb = fc.array(
+                spreadsheetCellArb(rowCount, initialColCount),
+                { minLength: 2, maxLength: Math.min(rowCount * initialColCount, 15) }
+              );
+              
+              const initialCells = await fc.sample(cellsArb, 1)[0];
+              
+              // Create a map of unique cells (last one wins if there are duplicates)
+              const uniqueInitialCells = new Map<string, SpreadsheetCell>();
+              for (const cell of initialCells) {
+                const key = `${cell.row},${cell.col}`;
+                uniqueInitialCells.set(key, cell);
+              }
+              
+              const spreadsheetXml = createSpreadsheetXML('TestSpreadsheet', initialCells, [], rowCount, initialColCount);
+              fs.writeFileSync(spreadsheetFile, spreadsheetXml, 'utf8');
+              
+              // Parse spreadsheet
+              const spreadsheetDoc = await parser.parseSpreadsheetDocument(spreadsheetFile);
+              
+              // Simulate adding a column at position colToInsert
+              // Shift all cells at or after this column right by 1
+              for (const cell of spreadsheetDoc.cells) {
+                if (cell.col >= colToInsert) {
+                  cell.col++;
+                }
+              }
+              
+              // Increment column count
+              spreadsheetDoc.colCount++;
+              
+              // Save spreadsheet
+              await parser.saveSpreadsheetDocument(spreadsheetDoc);
+              
+              // Re-parse to verify structure
+              const updatedDoc = await parser.parseSpreadsheetDocument(spreadsheetFile);
+              
+              // Property: Column count should be incremented
+              expect(updatedDoc.colCount).to.equal(initialColCount + 1);
+              
+              // Property: Row count should remain unchanged
+              expect(updatedDoc.rowCount).to.equal(rowCount);
+              
+              // Property: Cells before insertCol should remain at same position
+              for (const initialCell of uniqueInitialCells.values()) {
+                if (initialCell.col < colToInsert) {
+                  const updatedCell = updatedDoc.cells.find(
+                    c => c.row === initialCell.row && c.col === initialCell.col
+                  );
+                  if (updatedCell) {
+                    expect(updatedCell.value).to.equal(initialCell.value);
+                  }
+                }
+              }
+              
+              // Property: Cells at or after insertCol should be shifted right by 1
+              for (const initialCell of uniqueInitialCells.values()) {
+                if (initialCell.col >= colToInsert) {
+                  const updatedCell = updatedDoc.cells.find(
+                    c => c.row === initialCell.row && c.col === initialCell.col + 1
+                  );
+                  if (updatedCell) {
+                    expect(updatedCell.value).to.equal(initialCell.value);
+                  }
+                }
+              }
+              
+            } finally {
+              if (fs.existsSync(spreadsheetFile)) {
+                fs.unlinkSync(spreadsheetFile);
+              }
+              if (fs.existsSync(tempDir)) {
+                fs.rmdirSync(tempDir);
+              }
+            }
+          }
+        ),
+        { numRuns: 50 }
+      );
+    });
+
+    it('should maintain correct structure after deleting columns', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.integer({ min: 2, max: 5 }), // rowCount
+          fc.integer({ min: 4, max: 8 }), // initial colCount (at least 4 to have cols to delete)
+          async (rowCount, initialColCount) => {
+            // Choose a column to delete (not the last column to test shifting)
+            const colToDelete = Math.floor(initialColCount / 2);
+            
+            const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-spreadsheet-del-col-'));
+            const spreadsheetFile = path.join(tempDir, 'Spreadsheet.xml');
+            
+            try {
+              // Create initial spreadsheet with cells
+              const cellsArb = fc.array(
+                spreadsheetCellArb(rowCount, initialColCount),
+                { minLength: 3, maxLength: Math.min(rowCount * initialColCount, 15) }
+              );
+              
+              const initialCells = await fc.sample(cellsArb, 1)[0];
+              
+              // Create a map of unique cells (last one wins if there are duplicates)
+              const uniqueInitialCells = new Map<string, SpreadsheetCell>();
+              for (const cell of initialCells) {
+                const key = `${cell.row},${cell.col}`;
+                uniqueInitialCells.set(key, cell);
+              }
+              
+              const spreadsheetXml = createSpreadsheetXML('TestSpreadsheet', initialCells, [], rowCount, initialColCount);
+              fs.writeFileSync(spreadsheetFile, spreadsheetXml, 'utf8');
+              
+              // Parse spreadsheet
+              const spreadsheetDoc = await parser.parseSpreadsheetDocument(spreadsheetFile);
+              
+              // Simulate deleting a column
+              // Remove all cells in this column
+              spreadsheetDoc.cells = spreadsheetDoc.cells.filter(c => c.col !== colToDelete);
+              
+              // Shift all cells after this column left by 1
+              for (const cell of spreadsheetDoc.cells) {
+                if (cell.col > colToDelete) {
+                  cell.col--;
+                }
+              }
+              
+              // Decrement column count
+              spreadsheetDoc.colCount = Math.max(0, spreadsheetDoc.colCount - 1);
+              
+              // Save spreadsheet
+              await parser.saveSpreadsheetDocument(spreadsheetDoc);
+              
+              // Re-parse to verify structure
+              const updatedDoc = await parser.parseSpreadsheetDocument(spreadsheetFile);
+              
+              // Property: Column count should be decremented
+              expect(updatedDoc.colCount).to.equal(initialColCount - 1);
+              
+              // Property: Row count should remain unchanged
+              expect(updatedDoc.rowCount).to.equal(rowCount);
+              
+              // Property: No cells should exist at or beyond the new column count
+              const cellsBeyondBounds = updatedDoc.cells.filter(c => c.col >= updatedDoc.colCount);
+              expect(cellsBeyondBounds, 'No cells should exist beyond column count').to.be.empty;
+              
+              // Property: Cells before deleted column should remain at same position
+              for (const initialCell of uniqueInitialCells.values()) {
+                if (initialCell.col < colToDelete) {
+                  const updatedCell = updatedDoc.cells.find(
+                    c => c.row === initialCell.row && c.col === initialCell.col
+                  );
+                  if (updatedCell) {
+                    expect(updatedCell.value).to.equal(initialCell.value);
+                  }
+                }
+              }
+              
+              // Property: Cells after deleted column should be shifted left by 1
+              for (const initialCell of uniqueInitialCells.values()) {
+                if (initialCell.col > colToDelete) {
+                  const updatedCell = updatedDoc.cells.find(
+                    c => c.row === initialCell.row && c.col === initialCell.col - 1
+                  );
+                  if (updatedCell) {
+                    expect(updatedCell.value).to.equal(initialCell.value);
+                  }
+                }
+              }
+              
+            } finally {
+              if (fs.existsSync(spreadsheetFile)) {
+                fs.unlinkSync(spreadsheetFile);
+              }
+              if (fs.existsSync(tempDir)) {
+                fs.rmdirSync(tempDir);
+              }
+            }
+          }
+        ),
+        { numRuns: 50 }
+      );
+    });
+  });
+
+  describe('Property 15: Round trip для табличного документа', () => {
+    
+    it('should preserve all data through save and load cycle', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.integer({ min: 2, max: 8 }), // rowCount
+          fc.integer({ min: 2, max: 8 }), // colCount
+          async (rowCount, colCount) => {
+            const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-spreadsheet-roundtrip-'));
+            const spreadsheetFile = path.join(tempDir, 'Spreadsheet.xml');
+            
+            try {
+              // Generate cells with values and formatting
+              const cellsArb = fc.array(
+                spreadsheetCellArb(rowCount, colCount),
+                { minLength: 1, maxLength: Math.min(rowCount * colCount, 20) }
+              );
+              
+              const cells = await fc.sample(cellsArb, 1)[0];
+              
+              // Generate merged areas
+              const mergedAreasArb = fc.array(
+                mergedAreaArb(rowCount, colCount),
+                { minLength: 0, maxLength: 3 }
+              );
+              
+              const mergedAreas = await fc.sample(mergedAreasArb, 1)[0];
+              
+              // Create initial spreadsheet XML
+              const spreadsheetXml = createSpreadsheetXML('TestSpreadsheet', cells, mergedAreas, rowCount, colCount);
+              fs.writeFileSync(spreadsheetFile, spreadsheetXml, 'utf8');
+              
+              // Parse spreadsheet (load)
+              const spreadsheetDoc = await parser.parseSpreadsheetDocument(spreadsheetFile);
+              
+              // Save spreadsheet
+              await parser.saveSpreadsheetDocument(spreadsheetDoc);
+              
+              // Re-parse spreadsheet (reload)
+              const reloadedDoc = await parser.parseSpreadsheetDocument(spreadsheetFile);
+              
+              // Property: Row and column counts should be preserved
+              expect(reloadedDoc.rowCount).to.equal(spreadsheetDoc.rowCount);
+              expect(reloadedDoc.colCount).to.equal(spreadsheetDoc.colCount);
+              
+              // Property: All cell values should be preserved
+              expect(reloadedDoc.cells.length).to.equal(spreadsheetDoc.cells.length);
+              
+              for (const originalCell of spreadsheetDoc.cells) {
+                const reloadedCell = reloadedDoc.cells.find(
+                  c => c.row === originalCell.row && c.col === originalCell.col
+                );
+                
+                expect(reloadedCell, `Cell at (${originalCell.row}, ${originalCell.col}) should exist after round trip`).to.not.be.undefined;
+                expect(reloadedCell!.value).to.equal(originalCell.value);
+                
+                // Property: Cell formatting should be preserved
+                if (originalCell.formatting) {
+                  expect(reloadedCell!.formatting, `Cell at (${originalCell.row}, ${originalCell.col}) should have formatting`).to.not.be.undefined;
+                  
+                  if (originalCell.formatting.bold !== undefined) {
+                    expect(reloadedCell!.formatting!.bold).to.equal(originalCell.formatting.bold);
+                  }
+                  if (originalCell.formatting.italic !== undefined) {
+                    expect(reloadedCell!.formatting!.italic).to.equal(originalCell.formatting.italic);
+                  }
+                  if (originalCell.formatting.underline !== undefined) {
+                    expect(reloadedCell!.formatting!.underline).to.equal(originalCell.formatting.underline);
+                  }
+                  if (originalCell.formatting.fontSize !== undefined) {
+                    expect(reloadedCell!.formatting!.fontSize).to.equal(originalCell.formatting.fontSize);
+                  }
+                  if (originalCell.formatting.fontColor !== undefined) {
+                    expect(reloadedCell!.formatting!.fontColor).to.equal(originalCell.formatting.fontColor);
+                  }
+                  if (originalCell.formatting.backgroundColor !== undefined) {
+                    expect(reloadedCell!.formatting!.backgroundColor).to.equal(originalCell.formatting.backgroundColor);
+                  }
+                  if (originalCell.formatting.horizontalAlign !== undefined) {
+                    expect(reloadedCell!.formatting!.horizontalAlign).to.equal(originalCell.formatting.horizontalAlign);
+                  }
+                  if (originalCell.formatting.verticalAlign !== undefined) {
+                    expect(reloadedCell!.formatting!.verticalAlign).to.equal(originalCell.formatting.verticalAlign);
+                  }
+                  if (originalCell.formatting.borderTop !== undefined) {
+                    expect(reloadedCell!.formatting!.borderTop).to.equal(originalCell.formatting.borderTop);
+                  }
+                  if (originalCell.formatting.borderBottom !== undefined) {
+                    expect(reloadedCell!.formatting!.borderBottom).to.equal(originalCell.formatting.borderBottom);
+                  }
+                  if (originalCell.formatting.borderLeft !== undefined) {
+                    expect(reloadedCell!.formatting!.borderLeft).to.equal(originalCell.formatting.borderLeft);
+                  }
+                  if (originalCell.formatting.borderRight !== undefined) {
+                    expect(reloadedCell!.formatting!.borderRight).to.equal(originalCell.formatting.borderRight);
+                  }
+                }
+              }
+              
+              // Property: All merged areas should be preserved
+              expect(reloadedDoc.mergedAreas.length).to.equal(spreadsheetDoc.mergedAreas.length);
+              
+              for (const originalArea of spreadsheetDoc.mergedAreas) {
+                const reloadedArea = reloadedDoc.mergedAreas.find(
+                  a => a.startRow === originalArea.startRow && 
+                       a.startCol === originalArea.startCol &&
+                       a.endRow === originalArea.endRow &&
+                       a.endCol === originalArea.endCol
+                );
+                
+                expect(reloadedArea, `Merged area (${originalArea.startRow},${originalArea.startCol})-(${originalArea.endRow},${originalArea.endCol}) should exist after round trip`).to.not.be.undefined;
+              }
+              
+            } finally {
+              if (fs.existsSync(spreadsheetFile)) {
+                fs.unlinkSync(spreadsheetFile);
+              }
+              if (fs.existsSync(tempDir)) {
+                fs.rmdirSync(tempDir);
+              }
+            }
+          }
+        ),
+        { numRuns: 50 }
+      );
+    });
+
+    it('should preserve structure through multiple modifications', async () => {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.integer({ min: 3, max: 6 }), // rowCount
+          fc.integer({ min: 3, max: 6 }), // colCount
+          cellValueArb,
+          cellValueArb,
+          async (rowCount, colCount, value1, value2) => {
+            const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-spreadsheet-multi-mod-'));
+            const spreadsheetFile = path.join(tempDir, 'Spreadsheet.xml');
+            
+            try {
+              // Create initial spreadsheet
+              const initialCells: SpreadsheetCell[] = [
+                { row: 0, col: 0, value: value1 },
+                { row: 1, col: 1, value: value2 },
+              ];
+              
+              const spreadsheetXml = createSpreadsheetXML('TestSpreadsheet', initialCells, [], rowCount, colCount);
+              fs.writeFileSync(spreadsheetFile, spreadsheetXml, 'utf8');
+              
+              // Parse spreadsheet
+              const doc1 = await parser.parseSpreadsheetDocument(spreadsheetFile);
+              
+              // Modification 1: Update a cell
+              const cell = doc1.cells.find(c => c.row === 0 && c.col === 0);
+              if (cell) {
+                cell.value = 'Modified';
+              }
+              
+              // Save and reload
+              await parser.saveSpreadsheetDocument(doc1);
+              const doc2 = await parser.parseSpreadsheetDocument(spreadsheetFile);
+              
+              // Modification 2: Add formatting
+              const cell2 = doc2.cells.find(c => c.row === 1 && c.col === 1);
+              if (cell2) {
+                cell2.formatting = { bold: true, italic: true };
+              }
+              
+              // Save and reload
+              await parser.saveSpreadsheetDocument(doc2);
+              const doc3 = await parser.parseSpreadsheetDocument(spreadsheetFile);
+              
+              // Property: All modifications should be preserved
+              const finalCell1 = doc3.cells.find(c => c.row === 0 && c.col === 0);
+              expect(finalCell1).to.not.be.undefined;
+              expect(finalCell1!.value).to.equal('Modified');
+              
+              const finalCell2 = doc3.cells.find(c => c.row === 1 && c.col === 1);
+              expect(finalCell2).to.not.be.undefined;
+              expect(finalCell2!.value).to.equal(value2);
+              expect(finalCell2!.formatting?.bold).to.equal(true);
+              expect(finalCell2!.formatting?.italic).to.equal(true);
+              
+              // Property: Structure should remain intact
+              expect(doc3.rowCount).to.equal(rowCount);
+              expect(doc3.colCount).to.equal(colCount);
               
             } finally {
               if (fs.existsSync(spreadsheetFile)) {
