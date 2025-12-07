@@ -80,7 +80,8 @@ describe('Spreadsheet Editor Property-Based Tests', () => {
       const cellsXml: string[] = [];
       
       for (let col = 0; col < colCount; col++) {
-        const cell = rowCells.find(c => c.col === col);
+        // Use reverse().find() to get the last cell if there are duplicates
+        const cell = rowCells.slice().reverse().find(c => c.col === col);
         
         if (cell) {
           let formatXml = '';
@@ -91,9 +92,9 @@ describe('Spreadsheet Editor Property-Based Tests', () => {
             if (fmt.bold !== undefined || fmt.italic !== undefined || fmt.underline !== undefined || 
                 fmt.fontSize !== undefined || fmt.fontColor !== undefined) {
               fontXml = '<Font>';
-              if (fmt.bold) {fontXml += '<Bold>true</Bold>';}
-              if (fmt.italic) {fontXml += '<Italic>true</Italic>';}
-              if (fmt.underline) {fontXml += '<Underline>true</Underline>';}
+              if (fmt.bold !== undefined) {fontXml += `<Bold>${fmt.bold}</Bold>`;}
+              if (fmt.italic !== undefined) {fontXml += `<Italic>${fmt.italic}</Italic>`;}
+              if (fmt.underline !== undefined) {fontXml += `<Underline>${fmt.underline}</Underline>`;}
               if (fmt.fontSize) {fontXml += `<Size>${fmt.fontSize}</Size>`;}
               if (fmt.fontColor) {fontXml += `<Color>${fmt.fontColor}</Color>`;}
               fontXml += '</Font>';
@@ -116,10 +117,10 @@ describe('Spreadsheet Editor Property-Based Tests', () => {
             if (fmt.borderTop !== undefined || fmt.borderBottom !== undefined || 
                 fmt.borderLeft !== undefined || fmt.borderRight !== undefined) {
               borderXml = '<Border>';
-              if (fmt.borderTop) {borderXml += '<Top>true</Top>';}
-              if (fmt.borderBottom) {borderXml += '<Bottom>true</Bottom>';}
-              if (fmt.borderLeft) {borderXml += '<Left>true</Left>';}
-              if (fmt.borderRight) {borderXml += '<Right>true</Right>';}
+              if (fmt.borderTop !== undefined) {borderXml += `<Top>${fmt.borderTop}</Top>`;}
+              if (fmt.borderBottom !== undefined) {borderXml += `<Bottom>${fmt.borderBottom}</Bottom>`;}
+              if (fmt.borderLeft !== undefined) {borderXml += `<Left>${fmt.borderLeft}</Left>`;}
+              if (fmt.borderRight !== undefined) {borderXml += `<Right>${fmt.borderRight}</Right>`;}
               borderXml += '</Border>';
             }
             
@@ -195,7 +196,14 @@ describe('Spreadsheet Editor Property-Based Tests', () => {
               expect(spreadsheetDoc.colCount).to.equal(colCount);
               
               // Property: Each input cell should have corresponding parsed cell with same value
-              for (const inputCell of cells) {
+              // Create a map of unique cells (last one wins if there are duplicates)
+              const uniqueCells = new Map<string, SpreadsheetCell>();
+              for (const cell of cells) {
+                const key = `${cell.row},${cell.col}`;
+                uniqueCells.set(key, cell);
+              }
+              
+              for (const inputCell of uniqueCells.values()) {
                 const parsedCell = spreadsheetDoc.cells.find(
                   c => c.row === inputCell.row && c.col === inputCell.col
                 );
@@ -243,7 +251,14 @@ describe('Spreadsheet Editor Property-Based Tests', () => {
               const spreadsheetDoc = await parser.parseSpreadsheetDocument(spreadsheetFile);
               
               // Property: Cells with formatting should preserve formatting properties
-              for (const inputCell of cells) {
+              // Create a map of unique cells (last one wins if there are duplicates)
+              const uniqueCells = new Map<string, SpreadsheetCell>();
+              for (const cell of cells) {
+                const key = `${cell.row},${cell.col}`;
+                uniqueCells.set(key, cell);
+              }
+              
+              for (const inputCell of uniqueCells.values()) {
                 if (inputCell.formatting) {
                   const parsedCell = spreadsheetDoc.cells.find(
                     c => c.row === inputCell.row && c.col === inputCell.col
