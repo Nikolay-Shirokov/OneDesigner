@@ -1,0 +1,174 @@
+{
+  "name": "onedesigner",
+  "displayName": "OneDesigner",
+  "description": "VS Code extension for working with 1C configuration source files",
+  "version": "0.1.0",
+  "publisher": "nikolay-shirokov",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Nikolay-Shirokov/OneDesigner"
+  },
+  "bugs": {
+    "url": "https://github.com/Nikolay-Shirokov/OneDesigner/issues"
+  },
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "keywords": [
+    "1c",
+    "1c-enterprise",
+    "configuration",
+    "metadata"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/Configuration.xml"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "1c-vscode-extension.refreshMetadata",
+        "title": "Refresh Metadata Tree",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "1c-vscode-extension.openModule",
+        "title": "Открыть модуль"
+      },
+      {
+        "command": "1c-vscode-extension.openObjectModule",
+        "title": "Модуль объекта"
+      },
+      {
+        "command": "1c-vscode-extension.openManagerModule",
+        "title": "Модуль менеджера"
+      },
+      {
+        "command": "1c-vscode-extension.openFormModule",
+        "title": "Модуль формы"
+      },
+      {
+        "command": "1c-vscode-extension.showProperties",
+        "title": "Свойства"
+      },
+      {
+        "command": "1c-vscode-extension.openQueryBuilder",
+        "title": "Открыть конструктор запросов",
+        "icon": "$(database)"
+      }
+    ],
+    "customEditors": [
+      {
+        "viewType": "1c-vscode-extension.formEditor",
+        "displayName": "1C Form Editor",
+        "selector": [
+          {
+            "filenamePattern": "**/Forms/*/Ext/Form.xml"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "1c-vscode-extension.spreadsheetEditor",
+        "displayName": "1C Spreadsheet Editor",
+        "selector": [
+          {
+            "filenamePattern": "**/Templates/*.xml"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
+    "views": {
+      "explorer": [
+        {
+          "id": "1cMetadataExplorer",
+          "name": "1C Metadata",
+          "icon": "$(package)",
+          "contextualTitle": "1C Configuration"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "1c-vscode-extension.refreshMetadata",
+          "when": "view == 1cMetadataExplorer",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "1c-vscode-extension.openModule",
+          "when": "view == 1cMetadataExplorer && viewItem == metadataObject",
+          "group": "navigation@1"
+        },
+        {
+          "command": "1c-vscode-extension.openObjectModule",
+          "when": "view == 1cMetadataExplorer && viewItem == metadataObjectMultiModule",
+          "group": "modules@1"
+        },
+        {
+          "command": "1c-vscode-extension.openManagerModule",
+          "when": "view == 1cMetadataExplorer && viewItem == metadataObjectMultiModule",
+          "group": "modules@2"
+        },
+        {
+          "command": "1c-vscode-extension.openFormModule",
+          "when": "view == 1cMetadataExplorer && viewItem == metadataObjectMultiModule",
+          "group": "modules@3"
+        },
+        {
+          "command": "1c-vscode-extension.showProperties",
+          "when": "view == 1cMetadataExplorer && viewItem =~ /metadataObject/",
+          "group": "navigation@2"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run package",
+    "compile": "webpack",
+    "watch": "webpack --watch",
+    "package": "webpack --mode production --devtool hidden-source-map",
+    "compile-tests": "tsc -p . --outDir out",
+    "watch-tests": "tsc -p . -w --outDir out",
+    "pretest": "npm run compile-tests && npm run compile && npm run lint",
+    "lint": "eslint src --ext ts",
+    "test": "node ./out/test/runTest.js",
+    "test:utf8": "chcp 65001 >nul 2>&1 && npm test"
+  },
+  "devDependencies": {
+    "@types/chai": "^4.3.11",
+    "@types/glob": "^8.1.0",
+    "@types/mocha": "^10.0.6",
+    "@types/node": "18.x",
+    "@types/react": "^18.2.45",
+    "@types/react-dom": "^18.2.18",
+    "@types/vscode": "^1.80.0",
+    "@typescript-eslint/eslint-plugin": "^6.15.0",
+    "@typescript-eslint/parser": "^6.15.0",
+    "@vscode/test-electron": "^2.3.8",
+    "chai": "^4.3.10",
+    "eslint": "^8.56.0",
+    "fast-check": "^3.15.0",
+    "glob": "^10.3.10",
+    "mocha": "^10.2.0",
+    "ts-loader": "^9.5.1",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.3.3",
+    "webpack": "^5.89.0",
+    "webpack-cli": "^5.1.4"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^4.3.2",
+    "iconv-lite": "^0.6.3",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  }
+}
