@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+    <rect x="1" y="2" width="12" height="12" fill="#fff" stroke="#888"/>
+    <line x1="1" y1="6" x2="13" y2="6" stroke="#888"/>
+    <line x1="5" y1="2" x2="5" y2="14" stroke="#888"/>
+    <!-- Coins -->
+    <circle cx="12" cy="12" r="3" fill="#F1C40F" stroke="#D35400" stroke-width="0.5"/>
+    <circle cx="12" cy="9" r="3" fill="#F1C40F" stroke="#D35400" stroke-width="0.5"/>
+    <text x="10.5" y="13" font-size="5" font-family="Arial" fill="#D35400">$</text>
+</svg>

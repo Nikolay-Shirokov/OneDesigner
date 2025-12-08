@@ -1,0 +1,14 @@
+{
+  "require": ["ts-node/register"],
+  "extensions": ["ts"],
+  "spec": [
+    "src/test/unit/**/*.test.ts",
+    "src/test/property/**/*.property.test.ts"
+  ],
+  "watch-files": [
+    "src/**/*.ts"
+  ],
+  "timeout": 10000,
+  "color": true,
+  "reporter": "spec"
+}

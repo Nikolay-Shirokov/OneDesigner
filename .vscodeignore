@@ -1,0 +1,15 @@
+.vscode/**
+.vscode-test/**
+src/**
+.gitignore
+.eslintrc.json
+.mocharc.json
+**/*.map
+**/*.ts
+**/tsconfig.json
+webpack.config.js
+node_modules/**
+out/**
+SETUP.md
+.git/**
+.github/**
